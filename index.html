@@ -378,6 +378,36 @@
       color: #e6eef7;
     }
 
+    .mode-switcher {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 3px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      margin-top: 2px;
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: #cbd5e1;
+      font-size: 10.5px;
+      font-weight: 800;
+      border-radius: 6px;
+      padding: 5px 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+
+    .mode-btn:hover { background: rgba(255, 255, 255, 0.1); }
+    .mode-btn.active {
+      background: linear-gradient(135deg, #ffd836, #ffad1f);
+      color: #16181c;
+    }
+
     .toggle-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -440,7 +470,7 @@
     /* Compact Garage & Paint Drawer */
     #garage-drawer {
       position: absolute;
-      top: 178px;
+      top: 214px;
       right: 12px;
       width: 248px;
       padding: 11px 12px;
@@ -750,7 +780,7 @@
       .toast { bottom: 250px; max-width: calc(100vw - 24px); }
       .dispatch-card { width: 205px; padding: 8px 9px; }
       .status-card { min-width: 158px; padding: 8px 9px; }
-      #garage-drawer { top: 158px; width: 224px; }
+      #garage-drawer { top: 192px; width: 224px; }
       #speedo-card { width: 98px; right: 10px; bottom: 148px; padding: 4px 6px 5px; border-radius: 10px; }
       #speedo-val { font-size: 14px; }
       .speedo-unit { font-size: 7px; }
@@ -912,8 +942,13 @@
         <span id="stat-jobs" class="stat-val">0</span>
       </div>
       <div class="stat-row">
-        <span class="stat-label">RIDE</span>
-        <span id="stat-car" class="stat-val car-name">Coupe</span>
+        <span class="stat-label">MODE</span>
+        <span id="stat-car" class="stat-val car-name">Bicycle</span>
+      </div>
+      <div id="mode-switcher" class="mode-switcher" role="group" aria-label="Travel mode">
+        <button id="btn-mode-bike" class="mode-btn active" type="button">🚲 Bike</button>
+        <button id="btn-mode-walk" class="mode-btn" type="button">🚶 Walk</button>
+        <button id="btn-mode-car" class="mode-btn" type="button">🚗 Car</button>
       </div>
       <div class="toggle-row">
         <button id="btn-traffic" class="toggle-btn on" type="button">Traffic: ON</button>
@@ -933,7 +968,7 @@
         <button id="btn-garage-close" class="close-btn" type="button" aria-label="Close garage">✕</button>
       </div>
       <div id="garage-cars"></div>
-      <div class="paint-label">PAINT COLOR</div>
+      <div class="paint-label">FRAME &amp; CAR PAINT</div>
       <div id="paint-swatches"></div>
       <button id="btn-respawn" type="button">Respawn in Town (R)</button>
     </div>
@@ -978,7 +1013,7 @@
     <div id="toast" class="toast"></div>
 
     <div class="key-hint">
-      <strong>WASD</strong> Drive • <strong>Space</strong> Handbrake • <strong>G</strong> Garage • <strong>T</strong> Traffic • <strong>P</strong> Police • <strong>H</strong> Horn • <strong>C</strong> Cam • <strong>R</strong> Respawn • <strong>M</strong> Mute
+      <strong>WASD</strong> Move • <strong>F</strong> Bike/Walk/Car • <strong>Shift</strong> Sprint • <strong>Space</strong> Hop/HB • <strong>G</strong> Garage • <strong>T</strong> Traffic • <strong>P</strong> Police • <strong>H</strong> Bell/Horn • <strong>C</strong> Cam • <strong>R</strong> Respawn
     </div>
 
     <div id="touch-controls">
@@ -1013,9 +1048,9 @@
         Cruise a life-size vector map of <strong>Montpelier, Idaho</strong> at your own pace — all 1,329 buildings, Canyon Rd roundabout, the Union Pacific rail crossing, and East Open Range with no timer hanging over your bumper.
       </p>
       <div class="rules-grid">
-        <div class="rule-chip"><strong>Free Roam:</strong> Explore anywhere with no game-over timer or forced tickets.</div>
-        <div class="rule-chip"><strong>Garage &amp; Paint:</strong> Swap Coupe, Sedan, Pickup, SUV, or Hearse — saved automatically.</div>
-        <div class="rule-chip"><strong>Odd Jobs:</strong> Drive into yellow, amber, or cyan map beacons for optional payouts.</div>
+        <div class="rule-chip"><strong>Bike, Walk or Drive:</strong> Start on your bike, hop onto sidewalks, or press <strong>F</strong> to switch Walk/Car anytime.</div>
+        <div class="rule-chip"><strong>Garage &amp; Paint:</strong> Swap Coupe, Sedan, Pickup, SUV, or Hearse and repaint your bike &amp; ride live.</div>
+        <div class="rule-chip"><strong>Odd Jobs:</strong> Hit yellow, amber, or cyan map beacons for optional Courier, Fragile, and Depot Sprint payouts.</div>
         <div class="rule-chip"><strong>Sandbox Toggles:</strong> Flip Traffic (<strong>T</strong>) and Police (<strong>P</strong>) on or off anytime.</div>
       </div>
       <button id="btn-start" class="primary-btn" type="button">CRUISE MONTPELIER</button>

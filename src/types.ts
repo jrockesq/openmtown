@@ -49,6 +49,8 @@ export interface InputState {
   brakeAmount: number; // 0..1
   steerAxis: number; // -1 = RIGHT, +1 = LEFT
   handbrake: boolean;
+  sprint: boolean;
+  hopPressed: boolean;
   horn: boolean;
   signalLeft: boolean;
   signalRight: boolean;
@@ -57,6 +59,19 @@ export interface InputState {
 export const MPS_TO_MPH = 2.23694;
 
 // --- Open M-Town Sandbox Domain Types ---
+
+export type TraversalMode = 'bike' | 'walk' | 'car';
+
+export interface ActivePlayerActor {
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  getSpeedMph(): number;
+  scrubSpeed(factor: number): void;
+  hardStop(): void;
+  applyImpulseBounce(nx: number, nz: number, pushDist: number, speedScale?: number): void;
+}
 
 export type PlayerVehicleStyle = 'coupe' | 'sedan' | 'pickup' | 'suv' | 'hearse';
 
@@ -106,6 +121,8 @@ export interface GarageCarSnapshot {
 
 export interface OpenWorldHudSnapshot {
   phase: OpenWorldPhase;
+  traversalMode: TraversalMode;
+  activeRideLabel: string;
   cameraMode: CameraMode;
   muted: boolean;
   cash: number;

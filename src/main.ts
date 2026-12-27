@@ -37,6 +37,10 @@ const warrantFill = $('warrant-fill');
 const statCash = $('stat-cash');
 const statJobs = $('stat-jobs');
 const statCar = $('stat-car');
+const btnModeBike = $('btn-mode-bike') as HTMLButtonElement;
+const btnModeWalk = $('btn-mode-walk') as HTMLButtonElement;
+const btnModeCar = $('btn-mode-car') as HTMLButtonElement;
+const touchHbBtn = $('touch-hb') as HTMLButtonElement;
 const btnTraffic = $('btn-traffic') as HTMLButtonElement;
 const btnPolice = $('btn-police') as HTMLButtonElement;
 const btnGarage = $('btn-garage') as HTMLButtonElement;
@@ -380,7 +384,12 @@ function renderHud(s: OpenWorldHudSnapshot): void {
 
   statCash.textContent = `$${s.cash}`;
   statJobs.textContent = String(s.completedJobs);
-  statCar.textContent = s.selectedCarName.replace('Montpelier ', '').replace('Bear Lake ', '').replace('Ranch ', '').replace('Canyon ', '').replace('Formal ', '');
+  statCar.textContent = s.activeRideLabel;
+
+  btnModeBike.classList.toggle('active', s.traversalMode === 'bike');
+  btnModeWalk.classList.toggle('active', s.traversalMode === 'walk');
+  btnModeCar.classList.toggle('active', s.traversalMode === 'car');
+  touchHbBtn.textContent = s.traversalMode === 'car' ? 'HB' : 'HOP';
 
   btnTraffic.textContent = s.trafficEnabled ? 'Traffic: ON' : 'Traffic: OFF';
   btnTraffic.classList.toggle('on', s.trafficEnabled);
@@ -425,6 +434,21 @@ const game = new OpenWorldMode(viewport, renderHud, (loadedMap) => {
 btnStart.addEventListener('click', (e) => {
   blurActive(e);
   game.startFreeRoam();
+});
+
+btnModeBike.addEventListener('click', (e) => {
+  blurActive(e);
+  game.setTraversalMode('bike');
+});
+
+btnModeWalk.addEventListener('click', (e) => {
+  blurActive(e);
+  game.setTraversalMode('walk');
+});
+
+btnModeCar.addEventListener('click', (e) => {
+  blurActive(e);
+  game.setTraversalMode('car');
 });
 
 btnTraffic.addEventListener('click', (e) => {

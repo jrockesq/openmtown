@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createGateStripeTexture } from '../textures';
-import { PlayerVehicle } from '../vehicle';
+import { ActivePlayerActor } from '../types';
 import { CityMapData } from './mapTypes';
 import { CityWorld } from './montpelierMap';
 import { SoundEngine } from '../audio/soundEngine';
@@ -874,7 +874,7 @@ export class SandboxTrafficManager {
 
   public update(
     dt: number,
-    player: PlayerVehicle,
+    player: ActivePlayerActor,
     world: CityWorld,
     sound: SoundEngine,
     callbacks: SandboxTrafficCallbacks,
@@ -922,7 +922,7 @@ export class SandboxTrafficManager {
 
   private updateRoundabout(
     dt: number,
-    player: PlayerVehicle,
+    player: ActivePlayerActor,
     sound: SoundEngine,
     callbacks: SandboxTrafficCallbacks,
     activePlayer: boolean,
@@ -951,7 +951,7 @@ export class SandboxTrafficManager {
 
   private updateRailroad(
     dt: number,
-    player: PlayerVehicle,
+    player: ActivePlayerActor,
     sound: SoundEngine,
     callbacks: SandboxTrafficCallbacks,
     activePlayer: boolean,
@@ -1131,7 +1131,7 @@ export class SandboxTrafficManager {
 
   private updateFuneralConvoy(
     dt: number,
-    player: PlayerVehicle,
+    player: ActivePlayerActor,
     sound: SoundEngine,
     callbacks: SandboxTrafficCallbacks,
     activePlayer: boolean,
@@ -1177,7 +1177,7 @@ export class SandboxTrafficManager {
 
   private updateCattle(
     dt: number,
-    player: PlayerVehicle,
+    player: ActivePlayerActor,
     sound: SoundEngine,
     callbacks: SandboxTrafficCallbacks,
     activePlayer: boolean,
@@ -1294,7 +1294,7 @@ export class SandboxTrafficManager {
 
   private updatePedestrian(
     dt: number,
-    player: PlayerVehicle,
+    player: ActivePlayerActor,
     sound: SoundEngine,
     callbacks: SandboxTrafficCallbacks,
     activePlayer: boolean,
@@ -1460,7 +1460,7 @@ export class SandboxTrafficManager {
 
   private updatePolice(
     dt: number,
-    player: PlayerVehicle,
+    player: ActivePlayerActor,
     world: CityWorld,
     callbacks: SandboxTrafficCallbacks,
   ): void {

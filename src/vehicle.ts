@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { InputState, MPS_TO_MPH, PlayerVehicleStyle, SurfaceType } from './types';
+import { ActivePlayerActor, InputState, MPS_TO_MPH, PlayerVehicleStyle, SurfaceType } from './types';
 import { buildSculptedVehicle } from './vehicles/carBuilder';
 import type { CityWorld } from './world/montpelierMap';
 
@@ -107,7 +107,7 @@ export interface VehicleUpdateResult {
  * - Bicycle steering: heading ONLY changes while moving.
  * - steerAxis / steerAngle > 0 turns LEFT; < 0 turns RIGHT.
  */
-export class PlayerVehicle {
+export class PlayerVehicle implements ActivePlayerActor {
   private readonly scene: THREE.Scene;
 
   public group!: THREE.Group;
@@ -162,6 +162,10 @@ export class PlayerVehicle {
 
   public getColorHex(): number {
     return this.currentColorHex;
+  }
+
+  public setVisible(visible: boolean): void {
+    if (this.group) this.group.visible = visible;
   }
 
   public setAppearance(style: PlayerVehicleStyle, colorHex: number): void {

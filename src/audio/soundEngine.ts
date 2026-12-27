@@ -470,6 +470,51 @@ export class SoundEngine {
     this.playNotes([523.25, 659.25, 783.99, 1046.5], 0.09, 0.34, 'triangle', 0.22);
   }
 
+  /** Bright metallic twin-ping bicycle bell */
+  public playBikeBell(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const ring = (offset: number) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + offset;
+      for (const [freq, type, vol] of [
+        [2240, 'sine', 0.14],
+        [3380, 'triangle', 0.07],
+      ] as const) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      }
+    };
+    ring(0);
+    ring(0.11);
+  }
+
+  /** Crisp upward pop for bike bunny hop / foot jump */
+  public playBunnyHop(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(170, now);
+    osc.frequency.exponentialRampToValueAtTime(360, now + 0.11);
+    g.gain.setValueAtTime(0.12, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
   public playTicketBuzzer(): void {
     this.playNotes([220, 175], 0.14, 0.28, 'sawtooth', 0.14);
   }

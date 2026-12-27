@@ -1,4 +1,4 @@
-import { PlayerVehicleStyle } from '../types';
+import { PlayerVehicleStyle, TraversalMode } from '../types';
 
 export const SAVE_STORAGE_KEY = 'open_mtown_save_v1';
 
@@ -26,6 +26,7 @@ export interface OpenMtownSave {
   paintColor: string;
   trafficEnabled: boolean;
   policeEnabled: boolean;
+  traversalMode: TraversalMode;
 }
 
 const VALID_STYLES: readonly PlayerVehicleStyle[] = [
@@ -35,6 +36,8 @@ const VALID_STYLES: readonly PlayerVehicleStyle[] = [
   'suv',
   'hearse',
 ];
+
+const VALID_MODES: readonly TraversalMode[] = ['bike', 'walk', 'car'];
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -47,7 +50,12 @@ function createDefaultSave(): OpenMtownSave {
     paintColor: '#dc2f3f',
     trafficEnabled: true,
     policeEnabled: false,
+    traversalMode: 'bike',
   };
+}
+
+function isTraversalMode(value: unknown): value is TraversalMode {
+  return typeof value === 'string' && (VALID_MODES as readonly string[]).includes(value);
 }
 
 function isPlayerStyle(value: unknown): value is PlayerVehicleStyle {
@@ -103,6 +111,7 @@ export function loadSave(): OpenMtownSave {
       paintColor,
       trafficEnabled: typeof parsed.trafficEnabled === 'boolean' ? parsed.trafficEnabled : defaults.trafficEnabled,
       policeEnabled: typeof parsed.policeEnabled === 'boolean' ? parsed.policeEnabled : defaults.policeEnabled,
+      traversalMode: isTraversalMode(parsed.traversalMode) ? parsed.traversalMode : defaults.traversalMode,
     };
   } catch {
     return defaults;
