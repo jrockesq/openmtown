@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Open M-Town — 3D Montpelier Sandbox</title>
+  <style>
+    :root {
+      --panel: rgba(16, 22, 30, 0.84);
+      --border: rgba(255, 255, 255, 0.16);
+      --yellow: #ffd836;
+      --green: #2ef27d;
+      --amber: #ff9f1c;
+      --cyan: #38bdf8;
+      --red: #ff4747;
+      --blue: #2d8cff;
+      --text: #f4f7fa;
+      --muted: #9eb0c2;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1b2836;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--text);
+      user-select: none;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hidden { display: none !important; }
+
+    /* --- HUD --- */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .card {
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    /* Top-left Dispatch / Job Board Card */
+    .dispatch-card {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      padding: 10px 12px;
+      width: 274px;
+      max-width: min(296px, 56vw);
+      pointer-events: auto;
+    }
+
+    .card-kicker {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .gp-badge {
+      font-size: 11px;
+      line-height: 1;
+      opacity: 0.92;
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+    }
+
+    .job-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .job-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 6px 8px;
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .job-row:hover { background: rgba(255, 255, 255, 0.12); }
+    .job-row.tracked {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(255, 216, 54, 0.65);
+    }
+
+    .job-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 99px;
+      flex-shrink: 0;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    .job-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .job-title-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .job-sub-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    .job-sub-line .loc {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .job-pay {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--green);
+      font-weight: 800;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .track-pill {
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 216, 54, 0.22);
+      color: var(--yellow);
+      border: 1px solid rgba(255, 216, 54, 0.45);
+      white-space: nowrap;
+    }
+
+    /* Active job panel inside dispatch card */
+    .active-job-box {
+      background: rgba(46, 242, 125, 0.12);
+      border: 1px solid rgba(46, 242, 125, 0.4);
+      border-radius: 9px;
+      padding: 8px 9px;
+    }
+
+    .active-job-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 900;
+      color: var(--green);
+    }
+
+    .active-job-dest {
+      font-size: 11.5px;
+      color: #e6f6ec;
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .metric-row {
+      margin-top: 7px;
+    }
+
+    .metric-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      margin-bottom: 3px;
+      color: #b7f5cf;
+    }
+
+    .metric-row.warn .metric-head { color: var(--yellow); }
+    .metric-row.bad .metric-head { color: #ff8e8e; }
+
+    .metric-bar {
+      height: 5px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    #aj-metric-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #4cc9f0, #2ef27d);
+      transition: width 0.08s linear;
+    }
+
+    .metric-row.warn #aj-metric-fill { background: linear-gradient(90deg, #ff9f1c, #ffd836); }
+    .metric-row.bad #aj-metric-fill { background: linear-gradient(90deg, #c92a2a, #ff6b6b); }
+
+    .active-job-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 7px;
+      font-size: 11px;
+      color: #d6e2ec;
+    }
+
+    .abandon-btn {
+      background: rgba(255, 71, 71, 0.22);
+      border: 1px solid rgba(255, 110, 110, 0.45);
+      color: #ffd5d5;
+      font-size: 10px;
+      font-weight: 800;
+      border-radius: 6px;
+      padding: 3px 7px;
+      cursor: pointer;
+    }
+    .abandon-btn:hover { background: rgba(255, 71, 71, 0.36); }
+
+    .obj-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 7px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 11px;
+      color: #d6e2ec;
+    }
+
+    .signals {
+      display: inline-flex;
+      gap: 6px;
+      font-weight: 900;
+      font-size: 13px;
+      color: rgba(255, 190, 60, 0.25);
+    }
+
+    .signals span.lit {
+      color: #ffb703;
+      text-shadow: 0 0 8px rgba(255, 183, 3, 0.9);
+    }
+
+    /* Top-Center Police Alert Banner (only when Police ON & chasing) */
+    #police-banner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(400px, calc(100vw - 540px));
+      min-width: 220px;
+      background: rgba(24, 12, 16, 0.92);
+      border: 2px solid var(--red);
+      border-radius: 12px;
+      padding: 8px 14px 9px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 22px rgba(255, 40, 40, 0.35);
+      overflow: hidden;
+      backdrop-filter: blur(8px);
+    }
+
+    .pb-strobe {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 5px;
+      background: linear-gradient(90deg, var(--red) 0%, var(--red) 50%, var(--blue) 50%, var(--blue) 100%);
+      animation: strobeFlip 0.32s steps(1) infinite;
+    }
+
+    #pb-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: #fff;
+      margin-top: 3px;
+    }
+
+    #pb-fine {
+      margin-top: 3px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--yellow);
+    }
+
+    .warrant-bar {
+      height: 4px;
+      border-radius: 4px;
+      margin-top: 5px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    #warrant-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #ff9900, #ff2222);
+      transition: width 0.06s linear;
+    }
+
+    /* Top-right Status & Sandbox Toggles Card */
+    .status-card {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 214px;
+      pointer-events: auto;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+    }
+
+    .stat-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .stat-val.cash { color: var(--green); }
+    .stat-val.car-name {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      color: #e6eef7;
+    }
+
+    .toggle-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .toggle-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #cbd5e1;
+      font-size: 10.5px;
+      font-weight: 800;
+      border-radius: 7px;
+      padding: 5px 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .toggle-btn.on {
+      background: rgba(46, 242, 125, 0.18);
+      border-color: rgba(46, 242, 125, 0.52);
+      color: #bbf7d0;
+    }
+
+    .toggle-btn.police-on {
+      background: rgba(255, 71, 71, 0.22);
+      border-color: rgba(255, 99, 99, 0.62);
+      color: #ffd5d5;
+    }
+
+    .util-buttons {
+      display: flex;
+      justify-content: space-between;
+      gap: 5px;
+      margin-top: 1px;
+    }
+
+    .util-btn {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 7px;
+      padding: 5px 7px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .util-btn.garage-open {
+      background: rgba(255, 216, 54, 0.22);
+      border-color: rgba(255, 216, 54, 0.6);
+      color: var(--yellow);
+    }
+
+    .util-btn:active { background: rgba(255, 255, 255, 0.25); }
+
+    /* Compact Garage & Paint Drawer */
+    #garage-drawer {
+      position: absolute;
+      top: 178px;
+      right: 12px;
+      width: 248px;
+      padding: 11px 12px;
+      pointer-events: auto;
+      z-index: 18;
+    }
+
+    .drawer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: var(--yellow);
+    }
+
+    .close-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    #garage-cars {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    .car-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 8px;
+      padding: 6px 8px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .car-row:hover { background: rgba(255, 255, 255, 0.12); }
+    .car-row.equipped {
+      background: rgba(46, 242, 125, 0.16);
+      border-color: rgba(46, 242, 125, 0.55);
+    }
+
+    .car-row-title { font-size: 12px; font-weight: 800; }
+    .car-row-tag { font-size: 10px; color: var(--muted); }
+
+    .car-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+      background: rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+    }
+
+    .car-badge.eq { background: rgba(46, 242, 125, 0.25); color: #9ff7c0; }
+    .car-badge.price { background: rgba(255, 216, 54, 0.2); color: var(--yellow); }
+    .car-badge.cant { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+
+    .paint-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    #paint-swatches {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .swatch-btn {
+      width: 100%;
+      height: 24px;
+      border-radius: 7px;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      cursor: pointer;
+    }
+
+    .swatch-btn.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(255, 216, 54, 0.9);
+      transform: scale(1.05);
+    }
+
+    #btn-respawn {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 7px;
+      padding: 6px 8px;
+      cursor: pointer;
+    }
+    #btn-respawn:hover { background: rgba(255, 255, 255, 0.18); }
+
+    /* Compact Bottom-Left Minimap */
+    #minimap-card {
+      position: absolute;
+      left: 14px;
+      bottom: 46px;
+      width: 148px;
+      height: 148px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      background: #19222b;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+      pointer-events: none;
+    }
+
+    #minimap-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Bottom-Right Semi-Circular Speedometer Gauge */
+    #speedo-card {
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+      width: 158px;
+      padding: 8px 10px 8px;
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+      pointer-events: none;
+      text-align: center;
+    }
+
+    #speedo-card.speeding {
+      border-color: rgba(255, 71, 71, 0.78);
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4), 0 0 14px rgba(255, 50, 50, 0.28);
+    }
+
+    .speedo-svg-wrap { position: relative; width: 100%; }
+    #speedo-svg { display: block; width: 100%; height: auto; overflow: visible; }
+    #speedo-needle {
+      transform-origin: 80px 84px;
+      transform: rotate(-90deg);
+      transition: transform 85ms linear;
+    }
+
+    .speedo-readout {
+      position: absolute;
+      left: 0; right: 0; bottom: 6px;
+      display: flex;
+      justify-content: center;
+      align-items: baseline;
+      gap: 3px;
+      line-height: 1;
+    }
+
+    #speedo-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 24px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+    }
+
+    #speedo-card.speeding #speedo-val { color: #ff7a7a; }
+    .speedo-unit { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); }
+
+    .speedo-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    #speedo-gear {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 900;
+      background: rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    #speedo-gear.gear-d { background: rgba(46, 242, 125, 0.22); border-color: rgba(46, 242, 125, 0.5); color: #9ff7c0; }
+    #speedo-gear.gear-r { background: rgba(255, 183, 3, 0.24); border-color: rgba(255, 183, 3, 0.55); color: #ffe08a; }
+
+    #speedo-limit {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #f8fafc;
+      color: #111827;
+      border: 1.5px solid #1f2937;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    /* Bottom Toast */
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: 48px;
+      transform: translateX(-50%) translateY(12px);
+      max-width: min(560px, 88vw);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.good { border-color: var(--green); color: #b8ffd6; }
+    .toast.warn { border-color: var(--yellow); color: #fff2b0; }
+    .toast.bad { border-color: var(--red); color: #ffd1d1; background: rgba(80, 12, 12, 0.88); }
+
+    .key-hint {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      font-size: 11px;
+      color: rgba(244, 247, 250, 0.8);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+      background: rgba(16, 22, 30, 0.52);
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+
+    /* Touch Controls */
+    #touch-controls {
+      display: none;
+      position: fixed;
+      inset: auto 0 14px 0;
+      padding: 0 12px;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .touch-cluster { display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+    .touch-cluster.right { align-items: flex-end; }
+    .touch-row { display: flex; gap: 10px; align-items: flex-end; }
+
+    .touch-btn {
+      width: 60px; height: 60px;
+      border-radius: 14px;
+      background: rgba(16, 22, 30, 0.78);
+      border: 2px solid rgba(255, 255, 255, 0.32);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 900;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    .touch-btn.small { width: 52px; height: 38px; font-size: 12px; border-radius: 10px; }
+    .touch-btn.gas { width: 68px; height: 68px; background: rgba(46, 242, 125, 0.28); border-color: var(--green); }
+    .touch-btn.brake { width: 60px; height: 58px; background: rgba(255, 71, 71, 0.28); border-color: var(--red); }
+    .touch-btn.pressed { transform: scale(0.94); filter: brightness(1.35); }
+
+    @media (hover: none) and (pointer: coarse), (max-width: 820px) {
+      #touch-controls { display: flex; }
+      .key-hint { display: none; }
+      .toast { bottom: 250px; max-width: calc(100vw - 24px); }
+      .dispatch-card { width: 205px; padding: 8px 9px; }
+      .status-card { min-width: 158px; padding: 8px 9px; }
+      #garage-drawer { top: 158px; width: 224px; }
+      #speedo-card { width: 98px; right: 10px; bottom: 148px; padding: 4px 6px 5px; border-radius: 10px; }
+      #speedo-val { font-size: 14px; }
+      .speedo-unit { font-size: 7px; }
+      .speedo-readout { bottom: 4px; }
+      #speedo-gear { min-width: 17px; height: 14px; font-size: 8.5px; padding: 0 3px; }
+      #speedo-limit { font-size: 8px; padding: 1px 4px; border-width: 1px; }
+      #minimap-card { width: 86px; height: 86px; left: 10px; bottom: 148px; border-radius: 10px; }
+      #police-banner { top: auto; bottom: 184px; width: calc(100vw - 24px); min-width: 0; }
+    }
+
+    /* Title Overlay */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      background: radial-gradient(circle at center, rgba(16, 28, 42, 0.36), rgba(10, 15, 22, 0.72));
+      z-index: 30;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 540px;
+      padding: 26px 28px;
+      background: rgba(16, 23, 32, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--yellow);
+      background: rgba(255, 216, 54, 0.16);
+      border: 1px solid rgba(255, 216, 54, 0.4);
+      padding: 4px 10px;
+      border-radius: 99px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(30px, 5vw, 42px);
+      line-height: 1.05;
+      letter-spacing: -0.02em;
+    }
+
+    .sub {
+      margin: 0 0 18px;
+      font-size: 14px;
+      color: #c6d4e0;
+      line-height: 1.45;
+    }
+
+    .rules-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      text-align: left;
+      margin-bottom: 20px;
+      font-size: 12px;
+      color: #dce6ef;
+    }
+
+    .rule-chip {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 8px 10px;
+      border-radius: 8px;
+      line-height: 1.3;
+    }
+
+    .primary-btn {
+      background: linear-gradient(135deg, #ffd836, #ffad1f);
+      color: #16181c;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 28px;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(255, 190, 30, 0.35);
+    }
+
+    .primary-btn:hover { filter: brightness(1.06); }
+    .primary-btn:active { transform: translateY(1px); }
+
+    @keyframes strobeFlip {
+      0% { transform: scaleX(1); }
+      50% { transform: scaleX(-1); }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- Active HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top-Left Open-World Dispatch / Job Board -->
+    <div class="card dispatch-card">
+      <div class="card-kicker">
+        <span id="dispatch-kicker">FREE ROAM <span id="gp-badge" class="gp-badge hidden" title="Controller Connected">🎮</span></span>
+        <span id="cam-badge">CHASE (C)</span>
+      </div>
+
+      <div id="job-list" class="job-list"></div>
+
+      <div id="active-job-box" class="active-job-box hidden">
+        <div class="active-job-head">
+          <span id="aj-title">Courier Run</span>
+          <span id="aj-dist">0m</span>
+        </div>
+        <div id="aj-dest" class="active-job-dest">GO TO: —</div>
+        <div id="aj-metric-row" class="metric-row">
+          <div class="metric-head">
+            <span id="aj-metric-label">BONUS TIMER</span>
+            <span id="aj-metric-val">0.0s</span>
+          </div>
+          <div class="metric-bar"><div id="aj-metric-fill"></div></div>
+        </div>
+        <div class="active-job-actions">
+          <span id="aj-pay">Base $120</span>
+          <button id="btn-abandon" class="abandon-btn" type="button">Abandon (X)</button>
+        </div>
+      </div>
+
+      <div class="obj-meta">
+        <span id="obj-zone">MONTPELIER</span>
+        <span class="signals">
+          <span id="sig-left">◀</span>
+          <span id="sig-right">▶</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Top-Center Police Alert Banner (only shown when Police ON & warrant active) -->
+    <div id="police-banner" class="hidden">
+      <div class="pb-strobe"></div>
+      <div id="pb-title">🚨 POLICE PURSUIT</div>
+      <div id="pb-fine">Pending Fine: -$45</div>
+      <div class="warrant-bar"><div id="warrant-fill"></div></div>
+    </div>
+
+    <!-- Top-Right Status & Sandbox Controls -->
+    <div class="card status-card">
+      <div class="stat-row">
+        <span class="stat-label">CASH</span>
+        <span id="stat-cash" class="stat-val cash">$0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">JOBS</span>
+        <span id="stat-jobs" class="stat-val">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">RIDE</span>
+        <span id="stat-car" class="stat-val car-name">Coupe</span>
+      </div>
+      <div class="toggle-row">
+        <button id="btn-traffic" class="toggle-btn on" type="button">Traffic: ON</button>
+        <button id="btn-police" class="toggle-btn" type="button">Police: OFF</button>
+      </div>
+      <div class="util-buttons">
+        <button id="btn-garage" class="util-btn" type="button">🔧 Garage (G)</button>
+        <button id="btn-cam" class="util-btn" type="button">🎥 C</button>
+        <button id="btn-mute" class="util-btn" type="button">🔊 M</button>
+      </div>
+    </div>
+
+    <!-- Compact Garage & Paint Drawer -->
+    <div id="garage-drawer" class="card hidden">
+      <div class="drawer-head">
+        <span>GARAGE &amp; PAINT</span>
+        <button id="btn-garage-close" class="close-btn" type="button" aria-label="Close garage">✕</button>
+      </div>
+      <div id="garage-cars"></div>
+      <div class="paint-label">PAINT COLOR</div>
+      <div id="paint-swatches"></div>
+      <button id="btn-respawn" type="button">Respawn in Town (R)</button>
+    </div>
+
+    <!-- Bottom-Right Semi-Circular Speedometer Gauge -->
+    <div id="speedo-card">
+      <div class="speedo-svg-wrap">
+        <svg id="speedo-svg" viewBox="0 0 160 94" aria-label="Speedometer">
+          <path d="M 16 84 A 64 64 0 0 1 144 84" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="11" stroke-linecap="butt" />
+          <path id="speedo-arc-green" fill="none" stroke="#2ef27d" stroke-width="10" stroke-linecap="butt" />
+          <path id="speedo-arc-amber" fill="none" stroke="#ffb703" stroke-width="10" stroke-linecap="butt" />
+          <path id="speedo-arc-red" fill="none" stroke="#ff4747" stroke-width="10" stroke-linecap="butt" />
+          <line x1="16" y1="84" x2="25" y2="84" stroke="rgba(255,255,255,0.65)" stroke-width="2" />
+          <line x1="34.7" y1="38.7" x2="41.1" y2="45.1" stroke="rgba(255,255,255,0.65)" stroke-width="2" />
+          <line x1="80" y1="20" x2="80" y2="29" stroke="rgba(255,255,255,0.65)" stroke-width="2" />
+          <line x1="125.3" y1="38.7" x2="118.9" y2="45.1" stroke="rgba(255,255,255,0.65)" stroke-width="2" />
+          <line x1="144" y1="84" x2="135" y2="84" stroke="rgba(255,255,255,0.65)" stroke-width="2" />
+          <text x="27" y="75" fill="rgba(255,255,255,0.65)" font-size="8.5" font-weight="700" font-family="ui-monospace, monospace">0</text>
+          <text x="80" y="39" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="8.5" font-weight="700" font-family="ui-monospace, monospace">30</text>
+          <text x="133" y="75" text-anchor="end" fill="rgba(255,255,255,0.65)" font-size="8.5" font-weight="700" font-family="ui-monospace, monospace">60</text>
+          <g id="speedo-needle">
+            <line x1="80" y1="84" x2="80" y2="27" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+            <circle cx="80" cy="84" r="5" fill="#ffd836" stroke="#161b22" stroke-width="2" />
+          </g>
+        </svg>
+        <div class="speedo-readout">
+          <span id="speedo-val">0</span>
+          <span class="speedo-unit">MPH</span>
+        </div>
+      </div>
+      <div class="speedo-meta">
+        <span id="speedo-gear">P</span>
+        <span id="speedo-limit">LIMIT 25</span>
+      </div>
+    </div>
+
+    <!-- Compact Bottom-Left Minimap -->
+    <div id="minimap-card">
+      <canvas id="minimap-canvas" width="160" height="160"></canvas>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <div class="key-hint">
+      <strong>WASD</strong> Drive • <strong>Space</strong> Handbrake • <strong>G</strong> Garage • <strong>T</strong> Traffic • <strong>P</strong> Police • <strong>H</strong> Horn • <strong>C</strong> Cam • <strong>R</strong> Respawn • <strong>M</strong> Mute
+    </div>
+
+    <div id="touch-controls">
+      <div class="touch-cluster left">
+        <div class="touch-row">
+          <button id="btn-sig-left" class="touch-btn small" type="button" aria-label="Left signal">Q ◀</button>
+          <button id="btn-sig-right" class="touch-btn small" type="button" aria-label="Right signal">▶ E</button>
+        </div>
+        <div class="touch-row">
+          <button id="touch-left" class="touch-btn" type="button" aria-label="Steer left">◀</button>
+          <button id="touch-right" class="touch-btn" type="button" aria-label="Steer right">▶</button>
+        </div>
+      </div>
+      <div class="touch-cluster right">
+        <div class="touch-row">
+          <button id="touch-hb" class="touch-btn small" type="button" aria-label="Handbrake">HB</button>
+        </div>
+        <div class="touch-row">
+          <button id="touch-brake" class="touch-btn brake" type="button" aria-label="Brake">BRK</button>
+          <button id="touch-gas" class="touch-btn gas" type="button" aria-label="Accelerate">GAS</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Title Overlay -->
+  <div id="title-screen" class="overlay">
+    <div class="modal">
+      <div class="badge">MONTPELIER, IDAHO • OPEN-WORLD SANDBOX</div>
+      <h1>Open M-Town</h1>
+      <p class="sub">
+        Cruise a life-size vector map of <strong>Montpelier, Idaho</strong> at your own pace — all 1,329 buildings, Canyon Rd roundabout, the Union Pacific rail crossing, and East Open Range with no timer hanging over your bumper.
+      </p>
+      <div class="rules-grid">
+        <div class="rule-chip"><strong>Free Roam:</strong> Explore anywhere with no game-over timer or forced tickets.</div>
+        <div class="rule-chip"><strong>Garage &amp; Paint:</strong> Swap Coupe, Sedan, Pickup, SUV, or Hearse — saved automatically.</div>
+        <div class="rule-chip"><strong>Odd Jobs:</strong> Drive into yellow, amber, or cyan map beacons for optional payouts.</div>
+        <div class="rule-chip"><strong>Sandbox Toggles:</strong> Flip Traffic (<strong>T</strong>) and Police (<strong>P</strong>) on or off anytime.</div>
+      </div>
+      <button id="btn-start" class="primary-btn" type="button">CRUISE MONTPELIER</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
