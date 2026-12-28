@@ -442,6 +442,31 @@ export class SandboxTrafficManager {
     }
   }
 
+  public triggerStoryHeat(px: number, pz: number, reason: string): void {
+    if (!this.policeEnabled) {
+      this.setPoliceEnabled(true);
+    }
+    this.graceCooldown = 0;
+    this.triggerPoliceChase(px, pz, 60, reason);
+  }
+
+  public clearStoryHeat(restorePoliceEnabled: boolean): void {
+    for (const cop of this.cops) {
+      if (cop.chasing) {
+        cop.chasing = false;
+        cop.returning = true;
+      }
+    }
+    this.warrantActive = false;
+    this.catchProgress = 0;
+    this.pendingFine = 0;
+    this.pendingReason = '';
+    this.evadeTimer = 0;
+    if (!restorePoliceEnabled) {
+      this.setPoliceEnabled(false);
+    }
+  }
+
   private triggerPoliceChase(px: number, pz: number, fine: number, reason: string): void {
     if (!this.policeEnabled || this.graceCooldown > 0) return;
     let nearest: CopEntity | null = null;

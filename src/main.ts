@@ -25,6 +25,25 @@ const ajMetricFill = $('aj-metric-fill');
 const ajPay = $('aj-pay');
 const btnAbandon = $('btn-abandon') as HTMLButtonElement;
 
+const storyPill = $('story-pill');
+const storyArrow = $('story-arrow');
+const storyTitle = $('story-title');
+const storyBody = $('story-body');
+const btnStoryToggle = $('btn-story-toggle') as HTMLButtonElement;
+const storyObjText = $('story-obj-text');
+const storyDist = $('story-dist');
+const storyMetricRow = $('story-metric-row');
+const storyMetricLabel = $('story-metric-label');
+const storyMetricVal = $('story-metric-val');
+const storyMetricFill = $('story-metric-fill');
+const storyHint = $('story-hint');
+const btnStoryTrack = $('btn-story-track') as HTMLButtonElement;
+const btnStoryLaunch = $('btn-story-launch') as HTMLButtonElement;
+const btnStoryAbandon = $('btn-story-abandon') as HTMLButtonElement;
+
+const interactPrompt = $('interact-prompt') as HTMLButtonElement;
+const interactText = $('interact-text');
+
 const objZone = $('obj-zone');
 const sigLeft = $('sig-left');
 const sigRight = $('sig-right');
@@ -35,7 +54,10 @@ const pbFine = $('pb-fine');
 const warrantFill = $('warrant-fill');
 
 const statCash = $('stat-cash');
+const masterBadge = $('master-badge');
 const statJobs = $('stat-jobs');
+const statRep = $('stat-rep');
+const statTokens = $('stat-tokens');
 const statCar = $('stat-car');
 const btnModeBike = $('btn-mode-bike') as HTMLButtonElement;
 const btnModeWalk = $('btn-mode-walk') as HTMLButtonElement;
@@ -48,6 +70,7 @@ const btnGarageClose = $('btn-garage-close') as HTMLButtonElement;
 const btnCam = $('btn-cam') as HTMLButtonElement;
 const btnMute = $('btn-mute') as HTMLButtonElement;
 const btnRespawn = $('btn-respawn') as HTMLButtonElement;
+const btnResetStory = $('btn-reset-story') as HTMLButtonElement;
 
 const garageDrawer = $('garage-drawer');
 const garageCarsEl = $('garage-cars');
@@ -75,8 +98,11 @@ let lastLimitMph = -1;
 let mapData: CityMapData | null = null;
 let lastGarageKey = '';
 let lastPaintKey = '';
+let lastJobListKey = '';
 let garageOpen = false;
+let storyCollapsed = false;
 let currentPhase: 'title' | 'roaming' = 'title';
+let dialogueOpen = false;
 
 function blurActive(e: Event): void {
   const el = e.currentTarget as HTMLElement | null;
@@ -203,12 +229,17 @@ function drawMinimap(s: OpenWorldHudSnapshot): void {
   minimapCtx.arc(toMapX(rb.x), toMapY(rb.z), Math.max(4, rb.outerR * scale), 0, Math.PI * 2);
   minimapCtx.stroke();
 
-  // 4th & Washington signal dot
-  const sig = mapData.meta.signal;
-  minimapCtx.fillStyle = '#fbbf24';
-  minimapCtx.beginPath();
-  minimapCtx.arc(toMapX(sig.x), toMapY(sig.z), 3, 0, Math.PI * 2);
-  minimapCtx.fill();
+  // Subtle gold dots for uncollected Valley Tokens
+  for (const tok of s.uncollectedTokens) {
+    const mx = toMapX(tok.x);
+    const my = toMapY(tok.z);
+    if (Math.hypot(mx - cx, my - cy) < cx - 6) {
+      minimapCtx.fillStyle = '#fde047';
+      minimapCtx.beginPath();
+      minimapCtx.arc(mx, my, 2.7, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+  }
 
   // Chasing police cruisers
   const flashBlue = Math.floor(performance.now() / 160) % 2 === 0;
@@ -219,16 +250,16 @@ function drawMinimap(s: OpenWorldHudSnapshot): void {
     minimapCtx.fill();
   }
 
-  // Active green drop-off OR all 3 job offer beacons
+  // Cyan side-job beacons (when no Story Mission active)
   if (s.activeJob) {
     drawMinimapPin(s.activeJob.dropoffX, s.activeJob.dropoffZ, '#2ef27d', 6.2, true, toMapX, toMapY, cx, cy);
-  } else {
+  } else if (!s.storyTracker.active) {
     for (const o of s.availableJobs) {
       drawMinimapPin(
         o.pickupX,
         o.pickupZ,
-        o.beaconCssColor,
-        o.tracked ? 5.8 : 4.6,
+        '#38bdf8',
+        o.tracked ? 5.6 : 4.2,
         o.tracked,
         toMapX,
         toMapY,
@@ -236,6 +267,21 @@ function drawMinimap(s: OpenWorldHudSnapshot): void {
         cy,
       );
     }
+  }
+
+  // Gold Story Beacon (or active Story objective)
+  if (s.storyBeaconPos) {
+    drawMinimapPin(
+      s.storyBeaconPos.x,
+      s.storyBeaconPos.z,
+      s.storyBeaconPos.color,
+      6.4,
+      s.storyTracker.active || s.storyTracker.tracked,
+      toMapX,
+      toMapY,
+      cx,
+      cy,
+    );
   }
 
   // Player arrow
@@ -312,34 +358,100 @@ function renderGarageIfNeeded(s: OpenWorldHudSnapshot): void {
 }
 
 function renderJobList(s: OpenWorldHudSnapshot): void {
+  const mult = s.masterHustler ? 1.5 : 1.0;
+  const key = `${mult}|${s.availableJobs.map((o) => `${o.id}:${o.tracked ? 1 : 0}:${Math.round(o.distanceMeters / 10)}`).join(',')}`;
+  if (key === lastJobListKey) return;
+  lastJobListKey = key;
   jobListEl.innerHTML = '';
   for (const offer of s.availableJobs) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `job-row${offer.tracked ? ' tracked' : ''}`;
-    btn.innerHTML = `
-      <span class="job-dot" style="background:${offer.beaconCssColor}; color:${offer.beaconCssColor};"></span>
+    const row = document.createElement('div');
+    row.className = `job-row${offer.tracked ? ' tracked' : ''}`;
+    const payBase = Math.round(offer.basePay * mult);
+    const payBonus = Math.round(offer.maxBonus * mult);
+    row.innerHTML = `
+      <span class="job-dot" style="background:#38bdf8; color:#38bdf8;"></span>
       <span class="job-info">
         <span class="job-title-line">
           <span>${offer.title}</span>
-          ${offer.tracked ? '<span class="track-pill">TRACKED</span>' : `<span class="job-pay">$${offer.basePay}+$${offer.maxBonus}</span>`}
+          ${offer.tracked ? '<span class="track-pill">TRACKED</span>' : `<span class="job-pay">$${payBase}+$${payBonus}</span>`}
         </span>
         <span class="job-sub-line">
           <span class="loc">${offer.pickupName}</span>
           <span>${offer.distanceMeters}m</span>
         </span>
       </span>
+      <button class="job-quick-btn" type="button">Go</button>
     `;
-    btn.addEventListener('click', (e) => {
-      blurActive(e);
+    row.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.job-quick-btn')) return;
       game.trackJob(offer.id);
     });
-    jobListEl.appendChild(btn);
+    const goBtn = row.querySelector('.job-quick-btn') as HTMLButtonElement;
+    goBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      blurActive(e);
+      game.startSideJob(offer.id);
+    });
+    jobListEl.appendChild(row);
+  }
+}
+
+function renderStoryPill(s: OpenWorldHudSnapshot): void {
+  const st = s.storyTracker;
+  storyPill.classList.toggle('active-story', st.active);
+  storyBody.classList.toggle('hidden', storyCollapsed);
+  btnStoryToggle.textContent = storyCollapsed ? '+' : '−';
+
+  if (st.active) {
+    storyTitle.textContent = `ACT ${st.actNumber}: ${st.title} (${st.progressText})`;
+    storyObjText.textContent = st.objectiveText;
+    storyDist.textContent = `${st.distanceMeters}m`;
+    storyHint.textContent = st.recommendedMode === 'any' ? 'ANY MODE' : `REC: ${st.recommendedMode.toUpperCase()}`;
+    btnStoryTrack.classList.add('hidden');
+    btnStoryLaunch.classList.add('hidden');
+    btnStoryAbandon.classList.remove('hidden');
+  } else if (st.nextMissionAvailable) {
+    storyTitle.textContent = `NEXT: ACT ${st.actNumber} — ${st.title}`;
+    storyObjText.textContent = st.objectiveText;
+    storyDist.textContent = `${st.distanceMeters}m`;
+    storyHint.textContent = st.recommendedMode === 'any' ? 'ANY MODE' : `REC: ${st.recommendedMode.toUpperCase()}`;
+    btnStoryTrack.classList.remove('hidden');
+    btnStoryTrack.textContent = st.tracked ? 'Tracking' : 'Track';
+    btnStoryLaunch.classList.remove('hidden');
+    btnStoryAbandon.classList.add('hidden');
+  } else {
+    storyTitle.textContent = '★ MASTER HUSTLER (5/5)';
+    storyObjText.textContent = st.objectiveText;
+    storyDist.textContent = '';
+    storyHint.textContent = 'ALL CARS UNLOCKED';
+    btnStoryTrack.classList.add('hidden');
+    btnStoryLaunch.classList.add('hidden');
+    btnStoryAbandon.classList.add('hidden');
+  }
+
+  // Relative compass arrow angle (up = straight ahead)
+  if (st.active || st.nextMissionAvailable) {
+    const worldAngle = Math.atan2(st.targetX - s.playerX, st.targetZ - s.playerZ);
+    const relDeg = ((s.playerHeading - worldAngle) * 180) / Math.PI;
+    storyArrow.style.transform = `rotate(${relDeg.toFixed(1)}deg)`;
+    storyArrow.classList.remove('hidden');
+  } else {
+    storyArrow.classList.add('hidden');
+  }
+
+  if (st.active && st.metricLabel && typeof st.metricProgress === 'number') {
+    storyMetricRow.className = `metric-row ${st.metricTone ?? ''}`;
+    storyMetricLabel.textContent = st.metricLabel;
+    storyMetricVal.textContent = st.metricValue ?? '';
+    storyMetricFill.style.width = `${Math.round(st.metricProgress * 100)}%`;
+  } else {
+    storyMetricRow.className = 'metric-row hidden';
   }
 }
 
 function renderHud(s: OpenWorldHudSnapshot): void {
   currentPhase = s.phase;
+  dialogueOpen = s.dialogueOpen;
   const isRoaming = s.phase === 'roaming';
   titleScreen.classList.toggle('hidden', s.phase !== 'title');
   hud.classList.toggle('hidden', !isRoaming);
@@ -349,12 +461,14 @@ function renderHud(s: OpenWorldHudSnapshot): void {
     return;
   }
 
-  dispatchKicker.firstChild!.textContent = s.activeJob ? 'ACTIVE JOB ' : 'JOB BOARD ';
+  dispatchKicker.firstChild!.textContent = s.activeJob ? 'ACTIVE JOB ' : 'SIDE JOBS ';
   gpBadge.classList.toggle('hidden', !s.gamepadConnected);
   camBadge.textContent = s.cameraMode === 'chase' ? 'CHASE (C)' : 'OVERHEAD (C)';
   objZone.textContent = s.zoneLabel;
   sigLeft.classList.toggle('lit', s.signalLeft && s.signalBlinkOn);
   sigRight.classList.toggle('lit', s.signalRight && s.signalBlinkOn);
+
+  renderStoryPill(s);
 
   if (s.activeJob) {
     jobListEl.classList.add('hidden');
@@ -373,6 +487,14 @@ function renderHud(s: OpenWorldHudSnapshot): void {
     renderJobList(s);
   }
 
+  if (s.nearbyPrompt && !s.dialogueOpen) {
+    interactPrompt.classList.remove('hidden');
+    interactPrompt.classList.toggle('job-prompt', s.nearbyPrompt.kind === 'job');
+    interactText.textContent = `Start: ${s.nearbyPrompt.title}`;
+  } else {
+    interactPrompt.classList.add('hidden');
+  }
+
   if (s.warrantActive) {
     policeBanner.classList.remove('hidden');
     pbTitle.textContent = `🚨 ${s.pendingReason || 'POLICE PURSUIT'}`;
@@ -383,7 +505,10 @@ function renderHud(s: OpenWorldHudSnapshot): void {
   }
 
   statCash.textContent = `$${s.cash}`;
+  masterBadge.classList.toggle('hidden', !s.masterHustler);
   statJobs.textContent = String(s.completedJobs);
+  statRep.textContent = String(s.reputation);
+  statTokens.textContent = `${s.tokensCollected}/${s.tokensTotal}`;
   statCar.textContent = s.activeRideLabel;
 
   btnModeBike.classList.toggle('active', s.traversalMode === 'bike');
@@ -417,7 +542,7 @@ function renderHud(s: OpenWorldHudSnapshot): void {
   speedoCard.classList.toggle('speeding', s.speeding);
 
   toastEl.textContent = s.toastText;
-  toastEl.className = `toast ${s.toastTone} ${s.toastVisible ? 'show' : ''}`;
+  toastEl.className = `toast ${s.toastTone} ${s.toastVisible && !s.dialogueOpen ? 'show' : ''}`;
 
   drawMinimap(s);
 }
@@ -449,6 +574,31 @@ btnModeWalk.addEventListener('click', (e) => {
 btnModeCar.addEventListener('click', (e) => {
   blurActive(e);
   game.setTraversalMode('car');
+});
+
+btnStoryToggle.addEventListener('click', (e) => {
+  blurActive(e);
+  storyCollapsed = !storyCollapsed;
+});
+
+btnStoryTrack.addEventListener('click', (e) => {
+  blurActive(e);
+  game.trackNextStory();
+});
+
+btnStoryLaunch.addEventListener('click', (e) => {
+  blurActive(e);
+  game.launchStoryMission();
+});
+
+btnStoryAbandon.addEventListener('click', (e) => {
+  blurActive(e);
+  game.abandonActiveActivity();
+});
+
+interactPrompt.addEventListener('click', (e) => {
+  blurActive(e);
+  game.interactNearby();
 });
 
 btnTraffic.addEventListener('click', (e) => {
@@ -486,9 +636,14 @@ btnRespawn.addEventListener('click', (e) => {
   game.respawnAtTown();
 });
 
+btnResetStory.addEventListener('click', (e) => {
+  blurActive(e);
+  game.resetStoryOnly();
+});
+
 btnAbandon.addEventListener('click', (e) => {
   blurActive(e);
-  game.abandonJob();
+  game.abandonActiveActivity();
 });
 
 $('btn-sig-left').addEventListener('click', (e) => {
@@ -501,7 +656,7 @@ $('btn-sig-right').addEventListener('click', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
+  if (e.repeat || dialogueOpen) return;
   if (e.code === 'KeyG' && currentPhase === 'roaming') {
     setGarageOpen(!garageOpen);
   } else if (e.code === 'Escape' && garageOpen) {

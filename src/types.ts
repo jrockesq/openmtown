@@ -119,6 +119,34 @@ export interface GarageCarSnapshot {
   equipped: boolean;
 }
 
+export interface NearbyPrompt {
+  kind: 'story' | 'job';
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+}
+
+export interface StoryTrackerHud {
+  active: boolean;
+  actNumber: number;
+  missionId: string;
+  title: string;
+  objectiveText: string;
+  progressText: string;
+  targetX: number;
+  targetZ: number;
+  distanceMeters: number;
+  recommendedMode: TraversalMode | 'any';
+  metricLabel?: string;
+  metricValue?: string;
+  metricProgress?: number;
+  metricTone?: 'good' | 'warn' | 'bad';
+  masterHustler: boolean;
+  nextMissionAvailable: boolean;
+  tracked: boolean;
+}
+
 export interface OpenWorldHudSnapshot {
   phase: OpenWorldPhase;
   traversalMode: TraversalMode;
@@ -127,6 +155,10 @@ export interface OpenWorldHudSnapshot {
   muted: boolean;
   cash: number;
   completedJobs: number;
+  reputation: number;
+  tokensCollected: number;
+  tokensTotal: number;
+  masterHustler: boolean;
   trafficEnabled: boolean;
   policeEnabled: boolean;
   selectedCar: PlayerVehicleStyle;
@@ -148,6 +180,11 @@ export interface OpenWorldHudSnapshot {
   pendingReason: string;
   activeJob: ActiveJobHud | null;
   availableJobs: JobOfferSummary[];
+  storyTracker: StoryTrackerHud;
+  nearbyPrompt: NearbyPrompt | null;
+  dialogueOpen: boolean;
+  storyBeaconPos: { x: number; z: number; color: string } | null;
+  uncollectedTokens: { x: number; z: number }[];
   toastText: string;
   toastTone: 'info' | 'good' | 'warn' | 'bad';
   toastVisible: boolean;

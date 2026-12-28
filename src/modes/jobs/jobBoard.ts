@@ -100,7 +100,8 @@ export class JobBoardManager {
       used.add(offer.pickup.id);
       this.offers.push(offer);
 
-      const beacon = makeBeacon(offer.beaconHex, 4.6);
+      // Cyan beacons distinguish optional Side Jobs from Gold Story Beacons
+      const beacon = makeBeacon(0x38bdf8, 4.6);
       beacon.group.position.set(offer.pickup.x, 0, offer.pickup.z);
       scene.add(beacon.group);
       this.offerBeacons.push(beacon);
@@ -109,6 +110,21 @@ export class JobBoardManager {
 
   public hasActiveJob(): boolean {
     return this.activeOffer !== null;
+  }
+
+  public getOffers(): JobOffer[] {
+    return this.offers;
+  }
+
+  public startOfferById(id: string): JobOffer | null {
+    const idx = this.offers.findIndex((o) => o.id === id);
+    if (idx < 0) return null;
+    const offer = this.offers[idx];
+    this.activeOffer = offer;
+    this.activeHandler = this.handlers[idx];
+    this.activeHandler.onStart(offer);
+    this.trackedOfferId = null;
+    return offer;
   }
 
   public trackOffer(id: string | null): void {
@@ -142,7 +158,7 @@ export class JobBoardManager {
       distanceMeters: Math.round(Math.hypot(o.pickup.x - px, o.pickup.z - pz)),
       basePay: o.basePay,
       maxBonus: o.maxBonus,
-      beaconCssColor: o.beaconCss,
+      beaconCssColor: '#38bdf8',
       tracked: this.trackedOfferId === o.id,
     }));
   }
@@ -176,8 +192,8 @@ export class JobBoardManager {
     this.offers[index] = next;
     const b = this.offerBeacons[index];
     b.group.position.set(next.pickup.x, 0, next.pickup.z);
-    b.pillarMat.color.setHex(next.beaconHex);
-    b.ringMat.color.setHex(next.beaconHex);
+    b.pillarMat.color.setHex(0x38bdf8);
+    b.ringMat.color.setHex(0x38bdf8);
   }
 
   public update(
@@ -235,15 +251,6 @@ export class JobBoardManager {
       beacon.pillarMat.opacity = this.trackedOfferId === offer.id ? opacity + 0.1 : opacity;
 
       if (this.trackedOfferId === offer.id) trackedTarget = offer;
-
-      const dist = Math.hypot(offer.pickup.x - ctx.playerX, offer.pickup.z - ctx.playerZ);
-      if (dist <= offer.pickup.padRadius + 3.2 && ctx.playerSpeedMph < 38) {
-        this.activeOffer = offer;
-        this.activeHandler = this.handlers[i];
-        this.activeHandler.onStart(offer);
-        this.trackedOfferId = null;
-        return { event: 'started', offer };
-      }
     }
 
     if (trackedTarget) {
@@ -253,8 +260,8 @@ export class JobBoardManager {
         playerHeading,
         trackedTarget.pickup.x - ctx.playerX,
         trackedTarget.pickup.z - ctx.playerZ,
-        trackedTarget.beaconHex,
-        trackedTarget.beaconHex,
+        0x38bdf8,
+        0x38bdf8,
       );
     } else {
       this.compassGroup.visible = false;

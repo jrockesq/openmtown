@@ -281,10 +281,305 @@
       text-shadow: 0 0 8px rgba(255, 183, 3, 0.9);
     }
 
+    /* Top-Center Toggleable Story Tracker Pill */
+    #story-pill {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(340px, calc(100vw - 530px));
+      min-width: 230px;
+      padding: 8px 11px;
+      pointer-events: auto;
+      z-index: 12;
+      border-color: rgba(255, 216, 54, 0.45);
+    }
+
+    #story-pill.active-story {
+      border-color: rgba(46, 242, 125, 0.58);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), 0 0 14px rgba(46, 242, 125, 0.16);
+    }
+
+    .story-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .story-title-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      font-size: 11.5px;
+      font-weight: 900;
+      color: var(--yellow);
+    }
+
+    #story-pill.active-story .story-title-row { color: var(--green); }
+
+    #story-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .story-arrow {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 99px;
+      background: rgba(255, 216, 54, 0.2);
+      color: var(--yellow);
+      font-size: 11px;
+      flex-shrink: 0;
+      transition: transform 80ms linear;
+    }
+
+    #story-pill.active-story .story-arrow {
+      background: rgba(46, 242, 125, 0.22);
+      color: var(--green);
+    }
+
+    .story-toggle-btn {
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text);
+      font-size: 10px;
+      font-weight: 800;
+      border-radius: 5px;
+      padding: 1px 6px;
+      cursor: pointer;
+    }
+
+    .story-body {
+      margin-top: 5px;
+      font-size: 11px;
+      color: #dbe6f0;
+    }
+
+    .story-obj {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .story-obj span:first-child {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .story-dist {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 800;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .story-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 5px;
+    }
+
+    .story-chip-btn {
+      background: rgba(255, 216, 54, 0.2);
+      border: 1px solid rgba(255, 216, 54, 0.5);
+      color: var(--yellow);
+      font-size: 10px;
+      font-weight: 800;
+      border-radius: 6px;
+      padding: 2px 7px;
+      cursor: pointer;
+    }
+
+    .story-chip-btn.start {
+      background: linear-gradient(135deg, #ffd836, #ffad1f);
+      color: #16181c;
+      border: none;
+    }
+
+    .story-hint {
+      font-size: 9.5px;
+      color: var(--muted);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .job-quick-btn {
+      background: rgba(56, 189, 248, 0.2);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #bae6fd;
+      font-size: 9.5px;
+      font-weight: 900;
+      border-radius: 5px;
+      padding: 2px 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .job-quick-btn:hover { background: rgba(56, 189, 248, 0.36); }
+
+    /* Contextual [E] World Beacon Prompt */
+    #interact-prompt {
+      position: absolute;
+      left: 50%;
+      bottom: 88px;
+      transform: translateX(-50%);
+      background: rgba(16, 22, 30, 0.92);
+      border: 2px solid var(--yellow);
+      border-radius: 99px;
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 800;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      pointer-events: auto;
+      cursor: pointer;
+      z-index: 20;
+    }
+
+    #interact-prompt.job-prompt { border-color: var(--cyan); }
+
+    .prompt-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--yellow);
+      color: #16181c;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 900;
+    }
+
+    #interact-prompt.job-prompt .prompt-key { background: var(--cyan); }
+
+    /* Non-blocking Bottom-Center Dialogue & Branching Choice Overlay */
+    #dialogue-card {
+      position: absolute;
+      left: 50%;
+      bottom: 52px;
+      transform: translateX(-50%);
+      width: min(560px, calc(100vw - 24px));
+      padding: 13px 16px;
+      pointer-events: auto;
+      z-index: 26;
+      background: rgba(12, 18, 26, 0.94);
+      border: 1.5px solid rgba(255, 216, 54, 0.55);
+      border-radius: 14px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.62);
+    }
+
+    #dlg-speaker {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #16181c;
+      background: var(--yellow);
+      padding: 2px 8px;
+      border-radius: 99px;
+      margin-bottom: 6px;
+    }
+
+    #dlg-text {
+      font-size: 13.5px;
+      line-height: 1.42;
+      color: #f4f7fa;
+      margin-bottom: 10px;
+    }
+
+    #dlg-choices {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .dlg-choice-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: left;
+      border-radius: 9px;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      cursor: pointer;
+    }
+
+    .dlg-choice-btn.risky { border-color: rgba(255, 107, 107, 0.65); background: rgba(255, 71, 71, 0.16); }
+    .dlg-choice-btn.clean { border-color: rgba(46, 242, 125, 0.6); background: rgba(46, 242, 125, 0.14); }
+    .dlg-choice-btn:hover { filter: brightness(1.16); }
+
+    .dlg-key {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.18);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .dlg-choice-copy { display: flex; flex-direction: column; gap: 1px; font-size: 11.5px; }
+    .dlg-tag { font-size: 10px; color: #dbe6f0; opacity: 0.85; }
+
+    #dlg-continue {
+      float: right;
+      background: linear-gradient(135deg, #ffd836, #ffad1f);
+      color: #16181c;
+      border: none;
+      border-radius: 7px;
+      padding: 5px 12px;
+      font-size: 11.5px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .mini-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #cbd5e1;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding-top: 4px;
+    }
+
+    .master-badge {
+      display: inline-block;
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 216, 54, 0.22);
+      color: var(--yellow);
+      border: 1px solid rgba(255, 216, 54, 0.5);
+      margin-left: 4px;
+    }
+
     /* Top-Center Police Alert Banner (only when Police ON & chasing) */
     #police-banner {
       position: absolute;
-      top: 12px;
+      top: 96px;
       left: 50%;
       transform: translateX(-50%);
       width: min(400px, calc(100vw - 540px));
@@ -470,7 +765,7 @@
     /* Compact Garage & Paint Drawer */
     #garage-drawer {
       position: absolute;
-      top: 214px;
+      top: 238px;
       right: 12px;
       width: 248px;
       padding: 11px 12px;
@@ -778,9 +1073,18 @@
       #touch-controls { display: flex; }
       .key-hint { display: none; }
       .toast { bottom: 250px; max-width: calc(100vw - 24px); }
+      #story-pill {
+        top: 8px;
+        width: calc(100vw - 24px);
+        min-width: 0;
+        position: absolute;
+        display: none;
+      }
       .dispatch-card { width: 205px; padding: 8px 9px; }
       .status-card { min-width: 158px; padding: 8px 9px; }
-      #garage-drawer { top: 192px; width: 224px; }
+      #garage-drawer { top: 214px; width: 224px; }
+      #dlg-choices { grid-template-columns: 1fr; }
+      #interact-prompt { bottom: 224px; font-size: 11.5px; }
       #speedo-card { width: 98px; right: 10px; bottom: 148px; padding: 4px 6px 5px; border-radius: 10px; }
       #speedo-val { font-size: 14px; }
       .speedo-unit { font-size: 7px; }
@@ -923,6 +1227,38 @@
       </div>
     </div>
 
+    <!-- Top-Center Toggleable Story Tracker Pill -->
+    <div id="story-pill" class="card">
+      <div class="story-head">
+        <div class="story-title-row">
+          <span id="story-arrow" class="story-arrow">▲</span>
+          <span id="story-title">ACT 1: Paper Route Alibi</span>
+        </div>
+        <button id="btn-story-toggle" class="story-toggle-btn" type="button" title="Collapse/expand">−</button>
+      </div>
+      <div id="story-body" class="story-body">
+        <div class="story-obj">
+          <span id="story-obj-text">Start at 4th &amp; Washington</span>
+          <span id="story-dist" class="story-dist">0m</span>
+        </div>
+        <div id="story-metric-row" class="metric-row hidden">
+          <div class="metric-head">
+            <span id="story-metric-label">TIMER</span>
+            <span id="story-metric-val">0s</span>
+          </div>
+          <div class="metric-bar"><div id="story-metric-fill"></div></div>
+        </div>
+        <div class="story-actions">
+          <span id="story-hint" class="story-hint">REC: BIKE</span>
+          <div style="display:flex; gap:4px;">
+            <button id="btn-story-track" class="story-chip-btn" type="button">Track</button>
+            <button id="btn-story-launch" class="story-chip-btn start" type="button">Start</button>
+            <button id="btn-story-abandon" class="abandon-btn hidden" type="button">Abandon (X)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Top-Center Police Alert Banner (only shown when Police ON & warrant active) -->
     <div id="police-banner" class="hidden">
       <div class="pb-strobe"></div>
@@ -934,12 +1270,16 @@
     <!-- Top-Right Status & Sandbox Controls -->
     <div class="card status-card">
       <div class="stat-row">
-        <span class="stat-label">CASH</span>
+        <span class="stat-label">CASH <span id="master-badge" class="master-badge hidden">★ 1.5×</span></span>
         <span id="stat-cash" class="stat-val cash">$0</span>
       </div>
       <div class="stat-row">
         <span class="stat-label">JOBS</span>
         <span id="stat-jobs" class="stat-val">0</span>
+      </div>
+      <div class="mini-stats">
+        <span>REP <strong id="stat-rep">0</strong></span>
+        <span>TOKENS <strong id="stat-tokens">0/12</strong></span>
       </div>
       <div class="stat-row">
         <span class="stat-label">MODE</span>
@@ -970,7 +1310,10 @@
       <div id="garage-cars"></div>
       <div class="paint-label">FRAME &amp; CAR PAINT</div>
       <div id="paint-swatches"></div>
-      <button id="btn-respawn" type="button">Respawn in Town (R)</button>
+      <div style="display:flex; gap:6px;">
+        <button id="btn-respawn" type="button">Respawn (R)</button>
+        <button id="btn-reset-story" type="button" style="flex:0 0 auto; background:rgba(255,71,71,0.16); border:1px solid rgba(255,110,110,0.4); color:#ffd5d5; font-size:10.5px; font-weight:800; border-radius:7px; padding:6px 8px; cursor:pointer;">Reset Story</button>
+      </div>
     </div>
 
     <!-- Bottom-Right Semi-Circular Speedometer Gauge -->
@@ -1010,10 +1353,24 @@
       <canvas id="minimap-canvas" width="160" height="160"></canvas>
     </div>
 
+    <!-- Contextual [E] Beacon Interaction Prompt -->
+    <button id="interact-prompt" class="hidden" type="button">
+      <span class="prompt-key">E</span>
+      <span id="interact-text">Start: The Paper Route Alibi</span>
+    </button>
+
+    <!-- Non-blocking Dialogue & Branching Choice Card -->
+    <div id="dialogue-card" class="hidden">
+      <div id="dlg-speaker">MARCUS (DISPATCH)</div>
+      <div id="dlg-text"></div>
+      <div id="dlg-choices" class="hidden"></div>
+      <button id="dlg-continue" type="button">Next ▸</button>
+    </div>
+
     <div id="toast" class="toast"></div>
 
     <div class="key-hint">
-      <strong>WASD</strong> Move • <strong>F</strong> Bike/Walk/Car • <strong>Shift</strong> Sprint • <strong>Space</strong> Hop/HB • <strong>G</strong> Garage • <strong>T</strong> Traffic • <strong>P</strong> Police • <strong>H</strong> Bell/Horn • <strong>C</strong> Cam • <strong>R</strong> Respawn
+      <strong>WASD</strong> Move • <strong>E</strong> Start Beacon • <strong>F</strong> Bike/Walk/Car • <strong>Shift</strong> Sprint • <strong>Space</strong> Hop/HB • <strong>H</strong> Bell/Herd • <strong>G</strong> Garage • <strong>T</strong> Traffic • <strong>P</strong> Police
     </div>
 
     <div id="touch-controls">

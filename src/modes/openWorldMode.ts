@@ -4,6 +4,7 @@ import {
   CameraMode,
   GarageCarSnapshot,
   InputState,
+  NearbyPrompt,
   OpenWorldHudSnapshot,
   OpenWorldPhase,
   PlayerVehicleStyle,
@@ -13,14 +14,25 @@ import {
 import { CityMapData } from '../world/mapTypes';
 import { buildCityWorld, CityWorld, loadMontpelierMap } from '../world/montpelierMap';
 import { SandboxTrafficManager } from '../world/sandboxTraffic';
+import { OpenWorldEventsManager } from '../world/openWorldEvents';
 import { getVehicleSpec, PlayerVehicle, VEHICLE_CATALOG } from '../vehicle';
 import { BoyCharacter } from '../characters/boyCharacter';
 import { PlayerBike, PlayerWalker } from '../player/bikeWalk';
 import { JobBoardManager } from './jobs/jobBoard';
+import { StoryManager } from './story/storyManager';
+import { DialogueOverlay } from '../ui/dialogueOverlay';
 import { EffectsManager } from '../effects';
 import { SoundEngine } from '../audio/soundEngine';
 import { GamepadManager } from '../input/gamepad';
-import { cssHexToNumber, loadSave, OpenMtownSave, writeSave } from '../state/saveStore';
+import {
+  cssHexToNumber,
+  getJobPayoutMultiplier,
+  hasMasterHustler,
+  loadSave,
+  OpenMtownSave,
+  resetStoryProgress,
+  writeSave,
+} from '../state/saveStore';
 
 function lerpAngle(a: number, b: number, t: number): number {
   let diff = b - a;
@@ -35,6 +47,7 @@ export class OpenWorldMode {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly sound = new SoundEngine();
   private readonly gamepad = new GamepadManager();
+  private readonly dialogue = new DialogueOverlay();
 
   private save: OpenMtownSave = loadSave();
   private world!: CityWorld;
@@ -44,8 +57,10 @@ export class OpenWorldMode {
   private boy!: BoyCharacter;
   private traffic!: SandboxTrafficManager;
   private jobBoard!: JobBoardManager;
-  private effects!: EffectsManager;
+  private story!: StoryManager;
+  private worldEvents!: OpenWorldEventsManager;
   private ready = false;
+  private effects!: EffectsManager;
 
   private phase: OpenWorldPhase = 'title';
   private traversalMode: TraversalMode = this.save.traversalMode;
@@ -56,6 +71,10 @@ export class OpenWorldMode {
   private hopQueued = false;
   private prevGamepadHop = false;
   private bellCooldown = 0;
+
+  private trackStoryNext = true;
+  private nearbyPrompt: NearbyPrompt | null = null;
+  private savedPoliceBeforeHeat: boolean | null = null;
 
   private hitStopTimer = 0;
   private shakeIntensity = 0;
@@ -132,9 +151,10 @@ export class OpenWorldMode {
     this.traffic.setPoliceEnabled(this.save.policeEnabled);
 
     this.jobBoard = new JobBoardManager(this.scene, this.world.stops, map.meta.railCrossing);
+    this.story = new StoryManager(this.scene);
+    this.worldEvents = new OpenWorldEventsManager(this.scene, this.save.collectedTokens);
     this.effects = new EffectsManager(this.scene);
 
-    // Apply saved baseline traversal mode (defaults to 'bike')
     this.applyModeVisuals(this.traversalMode);
 
     this.ready = true;
@@ -242,12 +262,10 @@ export class OpenWorldMode {
     this.phase = 'roaming';
     this.cameraMode = 'chase';
     this.snapCameraToChase();
-    const tip =
-      this.traversalMode === 'bike'
-        ? 'Pedal with WASD, Shift to sprint, Space to bunny hop, F to switch Walk/Car!'
-        : this.traversalMode === 'walk'
-          ? 'Explore Montpelier on foot — F to switch to Bike or Car!'
-          : 'Free roam active — F to switch to Bike or Walk anytime!';
+    const next = this.story.getNextMission(this.save.storyMissionIndex);
+    const tip = next
+      ? `Head to the GOLD beacon (${next.start.label}) for ACT ${next.actNumber} or grab cyan side jobs!`
+      : 'Free roam active — press F to switch Bike / Walk / Car anytime!';
     this.showToast(tip, 'info', 4.8);
     this.pushHud();
   }
@@ -265,6 +283,133 @@ export class OpenWorldMode {
     this.effects.clearParticles();
     this.snapCameraToChase();
     this.showToast('Returned to 4th & Washington spawn.', 'info', 2.2);
+    this.pushHud();
+  }
+
+  public launchStoryMission(): void {
+    if (!this.ready || this.story.isActive() || this.dialogue.isOpen()) return;
+    const next = this.story.getNextMission(this.save.storyMissionIndex);
+    if (!next) {
+      this.showToast('All 5 Story Acts complete — Master Hustler active!', 'good', 2.6);
+      return;
+    }
+    this.sound.unlock();
+    if (this.jobBoard.abandonActiveJob()) {
+      this.traffic.clearSprintTrain();
+    }
+    this.trackStoryNext = false;
+    this.story.startMission(next, {
+      openDialogue: (req) => this.dialogue.open(req),
+      onTriggerHeat: (reason) => {
+        if (this.savedPoliceBeforeHeat === null) {
+          this.savedPoliceBeforeHeat = this.save.policeEnabled;
+        }
+        const actor = this.getActiveActor();
+        this.traffic.triggerStoryHeat(actor.x, actor.z, reason);
+        this.showToast(`ALERT: ${reason}!`, 'bad', 3.2);
+      },
+      onClearHeat: () => {
+        const restore = this.savedPoliceBeforeHeat ?? this.save.policeEnabled;
+        this.savedPoliceBeforeHeat = null;
+        this.traffic.clearStoryHeat(restore);
+      },
+      onScheduleTrain: (leadSec) => this.traffic.scheduleSprintTrain(leadSec),
+      onClearTrain: () => this.traffic.clearSprintTrain(),
+      onCheckpointSound: () => this.sound.playPickupChime(),
+      onToast: (text, tone, dur) => this.showToast(text, tone, dur ?? 3.4),
+      onMissionComplete: (payload) => {
+        this.save.cash += payload.totalPay;
+        this.save.reputation += payload.repGain;
+        if (!this.save.completedStoryMissions.includes(payload.mission.id)) {
+          this.save.completedStoryMissions.push(payload.mission.id);
+        }
+        this.save.storyMissionIndex = Math.max(
+          this.save.storyMissionIndex,
+          payload.mission.actNumber,
+        );
+        if (payload.unlockAllCars) {
+          this.save.unlockedCars = VEHICLE_CATALOG.map((c) => c.style);
+        }
+        writeSave(this.save);
+        this.sound.playDropoffChime();
+        this.trackStoryNext = this.save.storyMissionIndex < 5;
+        const badge = payload.unlockAllCars ? ' ★ MASTER HUSTLER + ALL CARS!' : '';
+        this.showToast(
+          `ACT ${payload.mission.actNumber} COMPLETE! +$${payload.totalPay} • +${payload.repGain} Rep (${payload.bonusLabel})${badge}`,
+          'good',
+          5.2,
+        );
+        this.pushHud();
+      },
+    });
+    this.pushHud();
+  }
+
+  public trackNextStory(): void {
+    if (!this.ready || this.story.isActive()) return;
+    this.sound.unlock();
+    this.trackStoryNext = !this.trackStoryNext;
+    if (this.trackStoryNext) {
+      this.jobBoard.trackOffer(null);
+      const next = this.story.getNextMission(this.save.storyMissionIndex);
+      if (next) this.showToast(`Tracking ACT ${next.actNumber}: ${next.shortTitle}`, 'info', 2.2);
+    }
+    this.pushHud();
+  }
+
+  public startSideJob(id: string): void {
+    if (!this.ready || this.dialogue.isOpen()) return;
+    this.sound.unlock();
+    if (this.story.isActive()) {
+      this.showToast('Finish or abandon the active Story Act first (X).', 'warn', 2.4);
+      return;
+    }
+    const offer = this.jobBoard.startOfferById(id);
+    if (!offer) return;
+    this.trackStoryNext = false;
+    this.sound.playPickupChime();
+    if (offer.kind === 'depot_sprint') {
+      const lead = offer.bonusTimeSec ?? 32;
+      this.traffic.scheduleSprintTrain(lead);
+      this.showToast(`DEPOT SPRINT! Beat the train across US-89 (${lead}s)!`, 'warn', 4.6);
+    } else if (offer.kind === 'fragile') {
+      this.showToast(`FRAGILE CARGO: Easy does it to ${offer.dropoff.name}!`, 'warn', 4.2);
+    } else {
+      this.showToast(`COURIER RUN: Deliver to ${offer.dropoff.name}!`, 'warn', 4.0);
+    }
+    this.pushHud();
+  }
+
+  public interactNearby(): void {
+    if (!this.ready || !this.nearbyPrompt || this.dialogue.isOpen()) return;
+    if (this.nearbyPrompt.kind === 'story') {
+      this.launchStoryMission();
+    } else {
+      this.startSideJob(this.nearbyPrompt.id);
+    }
+  }
+
+  public abandonActiveActivity(): void {
+    if (!this.ready) return;
+    if (this.story.abandon()) {
+      this.showToast('Story mission paused — beacon restored on map.', 'info', 2.4);
+      this.pushHud();
+      return;
+    }
+    if (this.jobBoard.abandonActiveJob()) {
+      this.traffic.clearSprintTrain();
+      this.showToast('Job abandoned — back to Free Roam.', 'info', 2.2);
+      this.pushHud();
+    }
+  }
+
+  public resetStoryOnly(): void {
+    if (!this.ready) return;
+    this.sound.unlock();
+    this.story.abandon();
+    this.save = resetStoryProgress(this.save);
+    this.trackStoryNext = true;
+    this.showToast('Story reset to Act 1 (cars, paint & tokens kept).', 'info', 3.0);
     this.pushHud();
   }
 
@@ -304,6 +449,7 @@ export class OpenWorldMode {
     if (!this.ready) return;
     this.sound.unlock();
     this.save.policeEnabled = !this.save.policeEnabled;
+    this.savedPoliceBeforeHeat = null;
     this.traffic.setPoliceEnabled(this.save.policeEnabled);
     writeSave(this.save);
     this.showToast(
@@ -369,17 +515,9 @@ export class OpenWorldMode {
   public trackJob(id: string | null): void {
     if (!this.ready) return;
     this.sound.unlock();
+    this.trackStoryNext = false;
     this.jobBoard.trackOffer(id);
     this.pushHud();
-  }
-
-  public abandonJob(): void {
-    if (!this.ready) return;
-    if (this.jobBoard.abandonActiveJob()) {
-      this.traffic.clearSprintTrain();
-      this.showToast('Job abandoned — back to Free Roam.', 'info', 2.2);
-      this.pushHud();
-    }
   }
 
   public toggleLeftSignal(): void {
@@ -447,8 +585,16 @@ export class OpenWorldMode {
     }
 
     if (e.repeat) return;
-    this.keys.add(code);
     this.sound.unlock();
+
+    // Pause driving keys cleanly while Dialogue Overlay is open
+    if (this.dialogue.isOpen()) {
+      this.dialogue.handleKeyDown(code);
+      this.keys.clear();
+      return;
+    }
+
+    this.keys.add(code);
 
     if (code === 'Enter' && this.phase === 'title' && this.ready) {
       this.startFreeRoam();
@@ -463,16 +609,20 @@ export class OpenWorldMode {
     if (this.phase !== 'roaming') return;
     if (code === 'KeyF') this.cycleTraversalMode();
     else if (code === 'Space' && this.traversalMode !== 'car') this.hopQueued = true;
-    else if (code === 'KeyH' && this.traversalMode === 'bike' && this.bellCooldown <= 0) {
-      this.sound.playBikeBell();
+    else if (code === 'KeyH' && this.bellCooldown <= 0) {
+      const actor = this.getActiveActor();
       this.bellCooldown = 0.35;
-      this.traffic.scatterCowsNear(this.bike.x, this.bike.z, 30);
+      if (this.traversalMode === 'bike') this.sound.playBikeBell();
+      this.traffic.scatterCowsNear(actor.x, actor.z, 30);
+      this.story.notifyBellOrHorn(actor.x, actor.z);
     } else if (code === 'KeyC') this.toggleCamera();
     else if (code === 'KeyQ') this.toggleLeftSignal();
-    else if (code === 'KeyE') this.toggleRightSignal();
-    else if (code === 'KeyT') this.toggleTraffic();
+    else if (code === 'KeyE') {
+      if (this.nearbyPrompt) this.interactNearby();
+      else this.toggleRightSignal();
+    } else if (code === 'KeyT') this.toggleTraffic();
     else if (code === 'KeyP') this.togglePolice();
-    else if (code === 'KeyX') this.abandonJob();
+    else if (code === 'KeyX') this.abandonActiveActivity();
     else if (code === 'KeyR') this.respawnAtTown();
   };
 
@@ -647,235 +797,298 @@ export class OpenWorldMode {
     }
 
     const gp = this.gamepad.poll();
-    if (gp.resetShift && this.ready) {
+    if (gp.resetShift && this.ready && !this.dialogue.isOpen()) {
       if (this.phase === 'title') this.startFreeRoam();
       else this.respawnAtTown();
     }
-    if (this.phase === 'roaming') {
+    if (this.phase === 'roaming' && !this.dialogue.isOpen()) {
       if (gp.toggleLeftSignal) this.toggleLeftSignal();
       if (gp.toggleRightSignal) this.toggleRightSignal();
       if (gp.toggleCamera) this.toggleCamera();
     }
 
     const actor = this.getActiveActor();
+    const paused = this.dialogue.isOpen();
 
     if (this.phase === 'roaming') {
-      const input = this.getInput(gp);
-
-      if (this.traversalMode === 'car') {
-        const vehRes = this.car.update(dt, input, this.world);
-        this.currentSurface = vehRes.surface;
-
-        if (input.horn) {
-          this.sound.unlock();
-          this.traffic.scatterCowsNear(this.car.x, this.car.z, 36);
-        }
-        this.sound.updateHorn(input.horn);
-        this.sound.updateTireScreech(vehRes.skidIntensity);
-        this.sound.updateOffRoadRumble(vehRes.surface, this.car.getSpeedMph());
-        this.sound.updateEngine(this.car.getSpeedMph(), input.throttleAmount, true);
-
-        if (vehRes.impactIntensity > 0.2) {
-          this.sound.playImpact(vehRes.impactIntensity, vehRes.hitSolid);
-          this.gamepad.rumble(vehRes.impactIntensity * 0.85, vehRes.impactIntensity * 0.45, 160);
-          if (vehRes.hitSolid) {
-            this.effects.spawnSparks(vehRes.impactX, 0.85, vehRes.impactZ, 12);
-            this.shakeIntensity = Math.max(this.shakeIntensity, vehRes.impactIntensity * 0.42);
-            this.jobBoard.notifyBump();
-          }
-        }
-        if (vehRes.blinkerClick) this.sound.playBlinkerClick(vehRes.blinkerClick === 'on');
-
-        if (vehRes.surface === 'grass' && this.car.getSpeedMph() > 1.8) {
-          const pvx = Math.sin(this.car.heading) * this.car.speed;
-          const pvz = Math.cos(this.car.heading) * this.car.speed;
-          this.dirtEmitTimer += dt;
-          if (this.dirtEmitTimer >= 0.05) {
-            this.dirtEmitTimer = 0;
-            this.effects.spawnDirtClods(vehRes.rearLeftX, vehRes.rearLeftZ, pvx, pvz);
-            this.effects.spawnDirtClods(vehRes.rearRightX, vehRes.rearRightZ, pvx, pvz);
-          }
-        }
-        if (vehRes.surface === 'grass' && this.car.getSpeedMph() > 4.0) {
-          this.gamepad.rumble(0.16, 0.25, 95, 140);
-        }
-      } else if (this.traversalMode === 'bike') {
-        const bikeRes = this.bike.update(dt, input, this.world);
-        this.currentSurface = bikeRes.surface;
-        this.boy.setAnimation('sitting_idle', 1);
-        this.boy.update(dt, Math.abs(this.bike.speed));
-
-        this.sound.updateEngine(0, 0, false);
-        this.sound.updateTireScreech(0);
-        this.sound.updateHorn(false);
-        this.sound.updateOffRoadRumble(bikeRes.surface, this.bike.getSpeedMph());
-
-        if (bikeRes.didHop) {
-          this.sound.playBunnyHop();
-          this.effects.spawnDustPuff(this.bike.x, 0.1, this.bike.z, 4);
-        }
-        if (bikeRes.didLand) {
-          this.effects.spawnDustPuff(this.bike.x, 0.12, this.bike.z, 6);
-          this.shakeIntensity = Math.max(this.shakeIntensity, 0.12);
-        }
-        if (bikeRes.impactIntensity > 0.2) {
-          this.sound.playImpact(bikeRes.impactIntensity * 0.7, false);
-          if (bikeRes.hitSolid) {
-            this.effects.spawnSparks(bikeRes.impactX, 0.65, bikeRes.impactZ, 7);
-            this.shakeIntensity = Math.max(this.shakeIntensity, bikeRes.impactIntensity * 0.26);
-            this.jobBoard.notifyBump();
-          }
-        }
-      } else {
-        const camFwdX = Math.sin(this.walkCamYaw);
-        const camFwdZ = Math.cos(this.walkCamYaw);
-        const walkRes = this.walker.update(dt, input, this.world, camFwdX, camFwdZ);
-        this.currentSurface = walkRes.surface;
-
-        // Smoothly follow facing when walking forward/diagonally so backing toward camera doesn't whip
-        if (walkRes.moving && input.throttleAmount >= input.brakeAmount) {
-          this.walkCamYaw = lerpAngle(this.walkCamYaw, this.walker.heading, Math.min(1, dt * 3.0));
-        }
-
-        this.boy.root.position.set(this.walker.x, this.walker.hopY, this.walker.z);
-        this.boy.root.rotation.set(0, this.walker.heading, 0);
-        if (walkRes.moving) {
-          this.boy.setAnimation('walk', walkRes.sprinting ? 1.55 : 1.0);
-        } else {
-          this.boy.setAnimation('idle', 1);
-        }
-        this.boy.update(dt, walkRes.moveSpeed);
-
-        if (walkRes.didHop) {
-          this.sound.playBunnyHop();
-        }
-        if (walkRes.didLand) {
-          this.effects.spawnDustPuff(this.walker.x, 0.08, this.walker.z, 4);
-        }
-
+      if (paused) {
         this.sound.updateEngine(0, 0, false);
         this.sound.updateTireScreech(0);
         this.sound.updateHorn(false);
         this.sound.updateOffRoadRumble('asphalt', 0);
-      }
+        this.sound.updateSiren(dt, false, 999);
+        this.boy.update(dt, 0);
+      } else {
+        const input = this.getInput(gp);
 
-      this.world.updateShadowFollow(actor.x, actor.z);
+        if (this.traversalMode === 'car') {
+          const vehRes = this.car.update(dt, input, this.world);
+          this.currentSurface = vehRes.surface;
 
-      const pvx = Math.sin(actor.heading) * actor.speed;
-      const pvz = Math.cos(actor.heading) * actor.speed;
-      const knockedKinds = this.effects.updateKnockableProps(
-        dt,
-        this.world.knockableProps,
-        actor.x,
-        actor.z,
-        pvx,
-        pvz,
-        actor.speed,
-      );
-      if (knockedKinds.length > 0) {
-        const first = knockedKinds[0];
-        this.sound.playPropHit(first);
-        actor.scrubSpeed(first === 'cone' ? 0.97 : 0.91);
-        this.shakeIntensity = Math.max(this.shakeIntensity, first === 'cone' ? 0.14 : 0.28);
-        this.jobBoard.notifyBump();
-      }
+          if (input.horn) {
+            this.sound.unlock();
+            this.traffic.scatterCowsNear(this.car.x, this.car.z, 36);
+          }
+          this.sound.updateHorn(input.horn);
+          this.sound.updateTireScreech(vehRes.skidIntensity);
+          this.sound.updateOffRoadRumble(vehRes.surface, this.car.getSpeedMph());
+          this.sound.updateEngine(this.car.getSpeedMph(), input.throttleAmount, true);
 
-      const speedMph = actor.getSpeedMph();
+          if (vehRes.impactIntensity > 0.2) {
+            this.sound.playImpact(vehRes.impactIntensity, vehRes.hitSolid);
+            this.gamepad.rumble(vehRes.impactIntensity * 0.85, vehRes.impactIntensity * 0.45, 160);
+            if (vehRes.hitSolid) {
+              this.effects.spawnSparks(vehRes.impactX, 0.85, vehRes.impactZ, 12);
+              this.shakeIntensity = Math.max(this.shakeIntensity, vehRes.impactIntensity * 0.42);
+              this.jobBoard.notifyBump();
+              this.story.notifyBump();
+            }
+          }
+          if (vehRes.blinkerClick) this.sound.playBlinkerClick(vehRes.blinkerClick === 'on');
 
-      this.traffic.update(
-        dt,
-        actor,
-        this.world,
-        this.sound,
-        {
-          onBump: () => {
-            this.jobBoard.notifyBump();
+          if (vehRes.surface === 'grass' && this.car.getSpeedMph() > 1.8) {
+            const pvx = Math.sin(this.car.heading) * this.car.speed;
+            const pvz = Math.cos(this.car.heading) * this.car.speed;
+            this.dirtEmitTimer += dt;
+            if (this.dirtEmitTimer >= 0.05) {
+              this.dirtEmitTimer = 0;
+              this.effects.spawnDirtClods(vehRes.rearLeftX, vehRes.rearLeftZ, pvx, pvz);
+              this.effects.spawnDirtClods(vehRes.rearRightX, vehRes.rearRightZ, pvx, pvz);
+            }
+          }
+          if (vehRes.surface === 'grass' && this.car.getSpeedMph() > 4.0) {
+            this.gamepad.rumble(0.16, 0.25, 95, 140);
+          }
+        } else if (this.traversalMode === 'bike') {
+          const bikeRes = this.bike.update(dt, input, this.world);
+          this.currentSurface = bikeRes.surface;
+          this.boy.setAnimation('sitting_idle', 1);
+          this.boy.update(dt, Math.abs(this.bike.speed));
+
+          this.sound.updateEngine(0, 0, false);
+          this.sound.updateTireScreech(0);
+          this.sound.updateHorn(false);
+          this.sound.updateOffRoadRumble(bikeRes.surface, this.bike.getSpeedMph());
+
+          if (bikeRes.didHop) {
+            this.sound.playBunnyHop();
+            this.effects.spawnDustPuff(this.bike.x, 0.1, this.bike.z, 4);
+          }
+          if (bikeRes.didLand) {
+            this.effects.spawnDustPuff(this.bike.x, 0.12, this.bike.z, 6);
+            this.shakeIntensity = Math.max(this.shakeIntensity, 0.12);
+          }
+          if (bikeRes.impactIntensity > 0.2) {
+            this.sound.playImpact(bikeRes.impactIntensity * 0.7, false);
+            if (bikeRes.hitSolid) {
+              this.effects.spawnSparks(bikeRes.impactX, 0.65, bikeRes.impactZ, 7);
+              this.shakeIntensity = Math.max(this.shakeIntensity, bikeRes.impactIntensity * 0.26);
+              this.jobBoard.notifyBump();
+              this.story.notifyBump();
+            }
+          }
+        } else {
+          const camFwdX = Math.sin(this.walkCamYaw);
+          const camFwdZ = Math.cos(this.walkCamYaw);
+          const walkRes = this.walker.update(dt, input, this.world, camFwdX, camFwdZ);
+          this.currentSurface = walkRes.surface;
+
+          if (walkRes.moving && input.throttleAmount >= input.brakeAmount) {
+            this.walkCamYaw = lerpAngle(this.walkCamYaw, this.walker.heading, Math.min(1, dt * 3.0));
+          }
+
+          this.boy.root.position.set(this.walker.x, this.walker.hopY, this.walker.z);
+          this.boy.root.rotation.set(0, this.walker.heading, 0);
+          if (walkRes.moving) {
+            this.boy.setAnimation('walk', walkRes.sprinting ? 1.55 : 1.0);
+          } else {
+            this.boy.setAnimation('idle', 1);
+          }
+          this.boy.update(dt, walkRes.moveSpeed);
+
+          if (walkRes.didHop) {
+            this.sound.playBunnyHop();
+          }
+          if (walkRes.didLand) {
+            this.effects.spawnDustPuff(this.walker.x, 0.08, this.walker.z, 4);
+          }
+
+          this.sound.updateEngine(0, 0, false);
+          this.sound.updateTireScreech(0);
+          this.sound.updateHorn(false);
+          this.sound.updateOffRoadRumble('asphalt', 0);
+        }
+
+        this.world.updateShadowFollow(actor.x, actor.z);
+
+        const pvx = Math.sin(actor.heading) * actor.speed;
+        const pvz = Math.cos(actor.heading) * actor.speed;
+        const knockedKinds = this.effects.updateKnockableProps(
+          dt,
+          this.world.knockableProps,
+          actor.x,
+          actor.z,
+          pvx,
+          pvz,
+          actor.speed,
+        );
+        if (knockedKinds.length > 0) {
+          const first = knockedKinds[0];
+          this.sound.playPropHit(first);
+          actor.scrubSpeed(first === 'cone' ? 0.97 : 0.91);
+          this.shakeIntensity = Math.max(this.shakeIntensity, first === 'cone' ? 0.14 : 0.28);
+          this.jobBoard.notifyBump();
+          this.story.notifyBump();
+        }
+
+        const speedMph = actor.getSpeedMph();
+
+        this.traffic.update(
+          dt,
+          actor,
+          this.world,
+          this.sound,
+          {
+            onBump: () => {
+              this.jobBoard.notifyBump();
+              this.story.notifyBump();
+            },
+            onPoliceCitation: (fine, reason) => {
+              this.save.cash = Math.max(0, this.save.cash - fine);
+              writeSave(this.save);
+              this.sound.playCitationStamp();
+              this.sound.playTicketBuzzer();
+              this.gamepad.rumble(0.75, 0.5, 220);
+              this.shakeIntensity = Math.max(this.shakeIntensity, 0.35);
+              this.showToast(`Pulled over: ${reason} (-$${fine})`, 'bad', 3.6);
+              this.pushHud();
+            },
+            onEvaded: () => {
+              this.showToast('Police chase cleared! Cruise on.', 'good', 2.6);
+            },
+            onSpark: (x, y, z, count) => this.effects.spawnSparks(x, y, z, count),
+            onDust: (x, y, z, count) => this.effects.spawnDustPuff(x, y, z, count),
+            onHitStop: (sec) => {
+              this.hitStopTimer = Math.max(this.hitStopTimer, sec);
+            },
+            onShake: (amt) => {
+              this.shakeIntensity = Math.max(this.shakeIntensity, amt);
+              this.gamepad.rumble(Math.min(1, amt), Math.min(0.8, amt * 0.7), 160);
+            },
           },
-          onPoliceCitation: (fine, reason) => {
-            this.save.cash = Math.max(0, this.save.cash - fine);
-            writeSave(this.save);
-            this.sound.playCitationStamp();
-            this.sound.playTicketBuzzer();
-            this.gamepad.rumble(0.75, 0.5, 220);
-            this.shakeIntensity = Math.max(this.shakeIntensity, 0.35);
-            this.showToast(`Pulled over: ${reason} (-$${fine})`, 'bad', 3.6);
-            this.pushHud();
-          },
-          onEvaded: () => {
-            this.showToast('Police chase cleared! Cruise on.', 'good', 2.6);
-          },
-          onSpark: (x, y, z, count) => this.effects.spawnSparks(x, y, z, count),
-          onDust: (x, y, z, count) => this.effects.spawnDustPuff(x, y, z, count),
-          onHitStop: (sec) => {
-            this.hitStopTimer = Math.max(this.hitStopTimer, sec);
-          },
-          onShake: (amt) => {
-            this.shakeIntensity = Math.max(this.shakeIntensity, amt);
-            this.gamepad.rumble(Math.min(1, amt), Math.min(0.8, amt * 0.7), 160);
-          },
-        },
-        true,
-      );
+          true,
+        );
 
-      if (this.traffic.warrantActive && !this.prevWarrantActive) {
-        this.gamepad.rumble(0.5, 0.7, 200);
-      }
-      this.prevWarrantActive = this.traffic.warrantActive;
+        if (this.traffic.warrantActive && !this.prevWarrantActive) {
+          this.gamepad.rumble(0.5, 0.7, 200);
+        }
+        this.prevWarrantActive = this.traffic.warrantActive;
 
-      this.effects.updateParticles(dt);
+        this.effects.updateParticles(dt);
 
-      const rail = this.traffic.getRailStatus();
-      const jobEvt = this.jobBoard.update(
-        {
+        // Update Story Mission Arc
+        this.story.update({
           dt,
           playerX: actor.x,
           playerZ: actor.z,
-          playerSpeedMph: speedMph,
-          railGateDown: rail.gateDown,
-          railSprintCountdown: rail.sprintCountdown,
-          railCrossingX: rail.crossingX,
-        },
-        actor.heading,
-        true,
-      );
+          surface: this.currentSurface,
+          paused,
+        });
 
-      if (jobEvt.event === 'started') {
-        this.sound.playPickupChime();
-        if (jobEvt.offer.kind === 'depot_sprint') {
-          const lead = jobEvt.offer.bonusTimeSec ?? 32;
-          this.traffic.scheduleSprintTrain(lead);
-          this.showToast(`DEPOT SPRINT! Beat the train across US-89 (${lead}s)!`, 'warn', 4.6);
-        } else if (jobEvt.offer.kind === 'fragile') {
-          this.showToast(`FRAGILE CARGO: Easy does it to ${jobEvt.offer.dropoff.name}!`, 'warn', 4.2);
-        } else {
-          this.showToast(`COURIER RUN: Deliver to ${jobEvt.offer.dropoff.name}!`, 'warn', 4.0);
-        }
-        this.pushHud();
-      } else if (jobEvt.event === 'completed') {
-        const res = jobEvt.result;
-        this.save.cash += res.totalPay;
-        this.save.completedJobs += 1;
-        writeSave(this.save);
-        this.sound.playDropoffChime();
-        if (res.kind === 'depot_sprint') {
-          this.traffic.clearSprintTrain();
-        }
-        this.showToast(
-          `${res.title.toUpperCase()} DONE! +$${res.totalPay} ($${res.basePay} • ${res.bonusLabel})`,
-          'good',
-          4.8,
+        // Update Repeatable Job Board (hidden while Story Mission is active)
+        const rail = this.traffic.getRailStatus();
+        const jobEvt = this.jobBoard.update(
+          {
+            dt,
+            playerX: actor.x,
+            playerZ: actor.z,
+            playerSpeedMph: speedMph,
+            railGateDown: rail.gateDown,
+            railSprintCountdown: rail.sprintCountdown,
+            railCrossingX: rail.crossingX,
+          },
+          actor.heading,
+          !this.story.isActive(),
         );
-        this.pushHud();
-      }
 
-      this.sound.updateSiren(
-        dt,
-        this.traffic.warrantActive,
-        this.traffic.getNearestChaseDistance(actor.x, actor.z),
-      );
+        if (jobEvt.event === 'completed') {
+          const res = jobEvt.result;
+          const mult = getJobPayoutMultiplier(this.save);
+          const payout = Math.round(res.totalPay * mult);
+          this.save.cash += payout;
+          this.save.completedJobs += 1;
+          this.save.reputation += 10;
+          writeSave(this.save);
+          this.sound.playDropoffChime();
+          if (res.kind === 'depot_sprint') {
+            this.traffic.clearSprintTrain();
+          }
+          const multTag = mult > 1 ? ` ×${mult.toFixed(1)}` : '';
+          this.showToast(
+            `${res.title.toUpperCase()} DONE! +$${payout}${multTag} • +10 Rep (${res.bonusLabel})`,
+            'good',
+            4.8,
+          );
+          this.pushHud();
+        }
+
+        // Update World Story Beacon + 12 Spinning Valley Tokens + [E] Prompt
+        const nextStory = this.story.getNextMission(this.save.storyMissionIndex);
+        const activityBusy = this.story.isActive() || this.jobBoard.hasActiveJob();
+        const ev = this.worldEvents.update(
+          dt,
+          actor.x,
+          actor.z,
+          !activityBusy && nextStory !== null,
+          nextStory,
+          this.jobBoard.getOffers(),
+          activityBusy,
+        );
+        this.nearbyPrompt = ev.nearbyPrompt;
+
+        if (ev.collectedNow.length > 0) {
+          for (const tok of ev.collectedNow) {
+            if (!this.save.collectedTokens.includes(tok.id)) {
+              this.save.collectedTokens.push(tok.id);
+              this.save.cash += 25;
+              this.save.reputation += 5;
+            }
+          }
+          writeSave(this.save);
+          this.sound.playDropoffChime();
+          const total = this.worldEvents.getTotalTokens();
+          const got = this.save.collectedTokens.length;
+          this.showToast(
+            `VALLEY TOKEN: ${ev.collectedNow[0].name} • +$25 • TOKENS ${got}/${total}`,
+            'good',
+            3.2,
+          );
+          this.pushHud();
+        }
+
+        // Floating 3D overhead compass arrow for active/tracked Story target
+        const tracker = this.story.getTrackerHud(actor.x, actor.z, this.save, this.trackStoryNext);
+        const showStoryArrow = this.story.isActive() || (this.trackStoryNext && !this.jobBoard.hasActiveJob() && tracker.nextMissionAvailable);
+        this.story.updateCompassArrow(
+          actor.x,
+          actor.z,
+          actor.heading,
+          tracker.targetX,
+          tracker.targetZ,
+          this.story.isActive() ? 0x2ef27d : 0xffd836,
+          showStoryArrow,
+        );
+
+        this.sound.updateSiren(
+          dt,
+          this.traffic.warrantActive,
+          this.traffic.getNearestChaseDistance(actor.x, actor.z),
+        );
+      }
     } else {
       this.world.updateShadowFollow(this.world.map.meta.signal.x, this.world.map.meta.signal.z);
       this.boy.update(dt, 0);
+      this.story.updateCompassArrow(0, 0, 0, 0, 0, 0xffd836, false);
       this.traffic.update(
         dt,
         actor,
@@ -952,6 +1165,13 @@ export class OpenWorldMode {
           ? 'On Foot'
           : spec.name.replace('Montpelier ', '').replace('Bear Lake ', '').replace('Ranch ', '').replace('Canyon ', '').replace('Formal ', '');
 
+    const nextStory = this.story.getNextMission(this.save.storyMissionIndex);
+    const storyBeaconPos = this.story.isActive()
+      ? this.story.getActiveBeaconPos()
+      : nextStory && !this.jobBoard.hasActiveJob()
+        ? { x: nextStory.start.x, z: nextStory.start.z, color: '#ffd836' }
+        : null;
+
     this.onHudUpdate({
       phase: this.phase,
       traversalMode: this.traversalMode,
@@ -960,6 +1180,10 @@ export class OpenWorldMode {
       muted: this.sound.isMuted(),
       cash: this.save.cash,
       completedJobs: this.save.completedJobs,
+      reputation: this.save.reputation,
+      tokensCollected: this.save.collectedTokens.length,
+      tokensTotal: this.worldEvents ? this.worldEvents.getTotalTokens() : 12,
+      masterHustler: hasMasterHustler(this.save),
       trafficEnabled: this.save.trafficEnabled,
       policeEnabled: this.save.policeEnabled,
       selectedCar: this.save.selectedCar,
@@ -981,6 +1205,11 @@ export class OpenWorldMode {
       pendingReason: this.traffic.pendingReason,
       activeJob: this.jobBoard.getActiveHud(actor.x, actor.z),
       availableJobs: this.jobBoard.getOfferSummaries(actor.x, actor.z),
+      storyTracker: this.story.getTrackerHud(actor.x, actor.z, this.save, this.trackStoryNext),
+      nearbyPrompt: this.nearbyPrompt,
+      dialogueOpen: this.dialogue.isOpen(),
+      storyBeaconPos,
+      uncollectedTokens: this.worldEvents ? this.worldEvents.getUncollectedPositions() : [],
       toastText: this.toastText,
       toastTone: this.toastTone,
       toastVisible: this.toastTimer > 0 && this.toastText.length > 0,

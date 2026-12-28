@@ -27,6 +27,11 @@ export interface OpenMtownSave {
   trafficEnabled: boolean;
   policeEnabled: boolean;
   traversalMode: TraversalMode;
+  // Story & world progression
+  storyMissionIndex: number; // 0..5 (5 = all acts complete)
+  completedStoryMissions: string[];
+  collectedTokens: string[];
+  reputation: number;
 }
 
 const VALID_STYLES: readonly PlayerVehicleStyle[] = [
@@ -51,6 +56,10 @@ function createDefaultSave(): OpenMtownSave {
     trafficEnabled: true,
     policeEnabled: false,
     traversalMode: 'bike',
+    storyMissionIndex: 0,
+    completedStoryMissions: [],
+    collectedTokens: [],
+    reputation: 0,
   };
 }
 
@@ -65,6 +74,14 @@ function isPlayerStyle(value: unknown): value is PlayerVehicleStyle {
 export function cssHexToNumber(hex: string): number {
   const clean = HEX_COLOR_RE.test(hex) ? hex.slice(1) : 'dc2f3f';
   return parseInt(clean, 16);
+}
+
+export function hasMasterHustler(save: OpenMtownSave): boolean {
+  return save.completedStoryMissions.includes('depot_finale') || save.storyMissionIndex >= 5;
+}
+
+export function getJobPayoutMultiplier(save: OpenMtownSave): number {
+  return hasMasterHustler(save) ? 1.5 : 1.0;
 }
 
 export function loadSave(): OpenMtownSave {
@@ -103,6 +120,24 @@ export function loadSave(): OpenMtownSave {
         ? Math.max(0, Math.round(parsed.completedJobs))
         : defaults.completedJobs;
 
+    const storyMissionIndex =
+      typeof parsed.storyMissionIndex === 'number' && Number.isFinite(parsed.storyMissionIndex)
+        ? Math.max(0, Math.min(5, Math.floor(parsed.storyMissionIndex)))
+        : defaults.storyMissionIndex;
+
+    const completedStoryMissions = Array.isArray(parsed.completedStoryMissions)
+      ? Array.from(new Set(parsed.completedStoryMissions.filter((v): v is string => typeof v === 'string')))
+      : [];
+
+    const collectedTokens = Array.isArray(parsed.collectedTokens)
+      ? Array.from(new Set(parsed.collectedTokens.filter((v): v is string => typeof v === 'string')))
+      : [];
+
+    const reputation =
+      typeof parsed.reputation === 'number' && Number.isFinite(parsed.reputation)
+        ? Math.max(0, Math.round(parsed.reputation))
+        : defaults.reputation;
+
     return {
       cash,
       completedJobs,
@@ -112,6 +147,10 @@ export function loadSave(): OpenMtownSave {
       trafficEnabled: typeof parsed.trafficEnabled === 'boolean' ? parsed.trafficEnabled : defaults.trafficEnabled,
       policeEnabled: typeof parsed.policeEnabled === 'boolean' ? parsed.policeEnabled : defaults.policeEnabled,
       traversalMode: isTraversalMode(parsed.traversalMode) ? parsed.traversalMode : defaults.traversalMode,
+      storyMissionIndex,
+      completedStoryMissions,
+      collectedTokens,
+      reputation,
     };
   } catch {
     return defaults;
@@ -124,4 +163,20 @@ export function writeSave(save: OpenMtownSave): void {
   } catch {
     // Ignore storage quota / privacy mode errors
   }
+}
+
+export function resetStoryProgress(save: OpenMtownSave): OpenMtownSave {
+  const next: OpenMtownSave = {
+    ...save,
+    storyMissionIndex: 0,
+    completedStoryMissions: [],
+  };
+  writeSave(next);
+  return next;
+}
+
+export function resetAllSave(): OpenMtownSave {
+  const defaults = createDefaultSave();
+  writeSave(defaults);
+  return defaults;
 }
